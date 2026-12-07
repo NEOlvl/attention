@@ -71,3 +71,9 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("INSERT OR IGNORE INTO `app_meta` (`key`, `value`) VALUES ('settings_version', 0)")
     }
 }
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `plan_revisions` ADD COLUMN `editsJson` TEXT NOT NULL DEFAULT '{}'")
+    }
+}

@@ -2,6 +2,7 @@ package dev.neolevel.attention.data
 
 import androidx.room.Entity
 import dev.neolevel.attention.domain.plan.DailyPlan
+import dev.neolevel.attention.domain.plan.DraftEdits
 import dev.neolevel.attention.domain.plan.PlanId
 import dev.neolevel.attention.domain.plan.PlanItem
 import dev.neolevel.attention.domain.plan.PlanItemOutcome
@@ -82,6 +83,7 @@ data class PlanRevisionEntity(
     val state: String,
     val resultJson: String,
     val createdAtEpochMillis: Long,
+    val editsJson: String = "{}",
 )
 
 @Entity(tableName = "app_meta")
@@ -146,6 +148,7 @@ fun PlanRevisionEntity.toDomain(): PlanRevision = PlanRevision(
     result = planningResultFromJson(resultJson),
     state = RevisionState.valueOf(state),
     createdAt = Instant.ofEpochMilli(createdAtEpochMillis),
+    edits = editsFromJson(editsJson),
 )
 
 fun PlanRevision.toEntity(): PlanRevisionEntity = PlanRevisionEntity(
@@ -162,7 +165,28 @@ fun PlanRevision.toEntity(): PlanRevisionEntity = PlanRevisionEntity(
     state = state.name,
     resultJson = planningResultToJson(result),
     createdAtEpochMillis = createdAt.toEpochMilli(),
+    editsJson = editsToJson(edits),
 )
+
+private fun editsToJson(edits: DraftEdits): String = JSONObject()
+    .put("order", JSONObject(edits.manualOrder.mapKeys { it.key.toString() }))
+    .put("pins", JSONObject(edits.pins.mapValues { it.value.toEpochMilli() }.mapKeys { it.key.toString() }))
+    .put("removed", JSONArray(edits.removedTaskIds.map { it.toString() }))
+    .toString()
+
+private fun editsFromJson(json: String): DraftEdits {
+    val root = JSONObject(json)
+    val order = root.optJSONObject("order")?.let { obj ->
+        obj.keys().asSequence().associate { UUID.fromString(it) to obj.getInt(it) }
+    }.orEmpty()
+    val pins = root.optJSONObject("pins")?.let { obj ->
+        obj.keys().asSequence().associate { UUID.fromString(it) to Instant.ofEpochMilli(obj.getLong(it)) }
+    }.orEmpty()
+    val removed = root.optJSONArray("removed")?.let { arr ->
+        List(arr.length()) { UUID.fromString(arr.getString(it)) }.toSet()
+    }.orEmpty()
+    return DraftEdits(manualOrder = order, pins = pins, removedTaskIds = removed)
+}
 
 private fun planningResultToJson(result: PlanningResult): String = JSONObject()
     .put("date", result.date.toString())

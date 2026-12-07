@@ -163,11 +163,97 @@ class PlanUseCasesTest {
         assertNull(state.draft)
     }
 
+    @Test
+    fun `pin fixes block at pinned start and unpin restores movable layout`() = runTest {
+        val task = addTask("Task")
+        createDraft(selected = setOf(task.id))
+        val pinStart = Instant.parse("2026-12-07T12:00:00Z")
+
+        val pinned = updateEdits(date, DraftEdits(pins = mapOf(task.id to pinStart)))
+        val block = pinned.result.blockFor(task.id)
+        requireNotNull(block)
+        assertEquals(pinStart, block.start)
+        assertTrue(block.pinned)
+        assertEquals(mapOf(task.id to pinStart), pinned.edits.pins)
+
+        val unpinned = updateEdits(date, DraftEdits())
+        val movable = unpinned.result.blockFor(task.id)
+        requireNotNull(movable)
+        assertTrue(!movable.pinned)
+        assertTrue(movable.start.isBefore(pinStart))
+    }
+
+    @Test
+    fun `removing task excludes it from draft and restoring re-includes it`() = runTest {
+        val first = addTask("First")
+        val second = addTask("Second")
+        createDraft(selected = setOf(first.id, second.id))
+
+        val removed = updateEdits(date, DraftEdits(removedTaskIds = setOf(first.id)))
+        assertNull(removed.result.blockFor(first.id))
+        assertEquals(1, removed.result.blocks.size)
+        assertEquals(setOf(first.id), removed.edits.removedTaskIds)
+
+        val restored = updateEdits(date, DraftEdits())
+        assertEquals(2, restored.result.blocks.size)
+    }
+
+    @Test
+    fun `pin of task without duration is rejected`() = runTest {
+        val task = addTask("No duration")
+        tasks[task.id] = task.copy(durationMinutes = null)
+        createDraft(selected = setOf(task.id))
+
+        val failure = runCatching {
+            updateEdits(date, DraftEdits(pins = mapOf(task.id to Instant.parse("2026-12-07T12:00:00Z"))))
+        }
+        assertTrue(failure.exceptionOrNull() is PlanException)
+        assertEquals(
+            PlanException.Code.INVALID_TRANSITION,
+            (failure.exceptionOrNull() as PlanException).code,
+        )
+    }
+
+    @Test
+    fun `overlapping pins produce conflict and block acceptance`() = runTest {
+        val first = addTask("First")
+        val second = addTask("Second")
+        val revision = createDraft(selected = setOf(first.id, second.id))
+        val sameStart = Instant.parse("2026-12-07T12:00:00Z")
+        updateEdits(
+            date,
+            DraftEdits(pins = mapOf(first.id to sameStart, second.id to sameStart)),
+        )
+
+        val draft = planRepository.getDraft(date)
+        requireNotNull(draft)
+        assertTrue(draft.result.conflicts.any { it.reason == PlanningReason.PIN_OVERLAP })
+        assertEquals(AcceptResult.UnresolvedConflicts, acceptDraft(revision.id))
+        assertNull(planRepository.getPlan(date))
+    }
+
+    @Test
+    fun `pin at current block start terminates and keeps placement`() = runTest {
+        val task = addTask("Task")
+        val revision = createDraft(selected = setOf(task.id))
+        val start = revision.result.blockFor(task.id)?.start
+        requireNotNull(start)
+
+        val pinned = updateEdits(date, DraftEdits(pins = mapOf(task.id to start)))
+        val block = pinned.result.blockFor(task.id)
+        requireNotNull(block)
+        assertEquals(start, block.start)
+        assertTrue(block.pinned)
+    }
+
     private suspend fun createDraft(selected: Set<UUID>): PlanRevision =
         CreatePlanDraft(planRepository, taskRepository, planner, clock, ids, zone)(date, selected)
 
     private suspend fun updateOrder(date: LocalDate, order: Map<UUID, Int>): PlanRevision =
-        UpdateDraftManualOrder(planRepository, taskRepository, planner, clock)(date, order)
+        UpdateDraftEdits(planRepository, taskRepository, planner, clock)(date, DraftEdits(manualOrder = order))
+
+    private suspend fun updateEdits(date: LocalDate, edits: DraftEdits): PlanRevision =
+        UpdateDraftEdits(planRepository, taskRepository, planner, clock)(date, edits)
 
     private suspend fun acceptDraft(id: RevisionId): AcceptResult =
         AcceptPlanDraft(planRepository, taskRepository, clock, ids)(id)

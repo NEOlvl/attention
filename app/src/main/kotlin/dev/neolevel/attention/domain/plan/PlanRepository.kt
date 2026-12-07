@@ -45,4 +45,5 @@ sealed interface AcceptResult {
     data object Stale : AcceptResult
     data object Expired : AcceptResult
     data object InvalidPlan : AcceptResult
+    data object UnresolvedConflicts : AcceptResult
 }

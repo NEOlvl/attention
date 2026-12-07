@@ -74,4 +74,15 @@
     <string name="today_message_outcome">Отметка сохранена</string>
     <string name="today_message_outcome_failed">Не удалось сохранить отметку</string>
     <string name="today_history_title">Отмеченные</string>
+    <string name="today_pin">Закрепить</string>
+    <string name="today_unpin">Открепить</string>
+    <string name="today_edit_time">Время</string>
+    <string name="today_remove_task">Убрать</string>
+    <string name="today_restore_task">Вернуть</string>
+    <string name="today_removed_title">Убранные из черновика</string>
+    <string name="today_time_title">Время начала</string>
+    <string name="today_time_hint">ЧЧ:ММ</string>
+    <string name="today_time_error">Введите время в формате ЧЧ:ММ внутри окна дня</string>
+    <string name="today_time_apply">Применить</string>
+    <string name="today_message_conflicts">Есть конфликты закреплений. Открепите или измените время.</string>
 </resources>

@@ -23,7 +23,6 @@ import dev.neolevel.attention.domain.plan.CancelPlanDraft
 import dev.neolevel.attention.domain.plan.CreatePlanDraft
 import dev.neolevel.attention.domain.plan.ObservePlanDay
 import dev.neolevel.attention.domain.plan.PlanRepository
-import dev.neolevel.attention.domain.plan.UpdateDraftManualOrder
 import dev.neolevel.attention.domain.planning.DeterministicPlanner
 import java.time.LocalDate
 import java.time.ZoneId
@@ -35,7 +34,7 @@ class AppContainer(
         context.applicationContext,
         AttentionDatabase::class.java,
         "attention.db",
-    ).addMigrations(MIGRATION_1_2)
+    ).addMigrations(MIGRATION_1_2, dev.neolevel.attention.data.MIGRATION_2_3)
         .addCallback(AttentionDatabaseCallback)
         .build()
 
@@ -53,7 +52,7 @@ class AppContainer(
 
     val observePlanDay = ObservePlanDay(planRepository)
     val createPlanDraft = CreatePlanDraft(planRepository, taskRepository, planner, clock, idGenerator, zoneId)
-    val updateDraftManualOrder = UpdateDraftManualOrder(planRepository, taskRepository, planner, clock)
+    val updateDraftEdits = dev.neolevel.attention.domain.plan.UpdateDraftEdits(planRepository, taskRepository, planner, clock)
     val cancelPlanDraft = CancelPlanDraft(planRepository)
     val acceptPlanDraft = AcceptPlanDraft(planRepository, taskRepository, clock, idGenerator)
     val setPlanItemOutcome = dev.neolevel.attention.domain.plan.SetPlanItemOutcome(planRepository, taskRepository, clock)

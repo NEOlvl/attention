@@ -139,8 +139,8 @@ class TodayViewModelTest {
                 ),
             ),
         )
-        val viewModel = viewModel(onUpdateOrder = { _, order ->
-            updatedOrder = order
+        val viewModel = viewModel(onUpdateOrder = { _, edits ->
+            updatedOrder = edits.manualOrder
             error("stop after capture")
         })
         advanceUntilIdle()
@@ -219,13 +219,24 @@ class TodayViewModelTest {
         assertEquals(Message.OUTCOME_FAILED, viewModel.state.value.message)
     }
 
+    @Test
+    fun `removed draft task title is loaded for restore row`() = runTest {
+        val revision = revision()
+            .let { it.copy(edits = it.edits.copy(removedTaskIds = setOf(task.id))) }
+        dayFlow.value = PlanDayState(plan = null, items = emptyList(), draft = revision)
+        val viewModel = viewModel(onLoadTask = { id -> if (id == task.id) task else null })
+        advanceUntilIdle()
+
+        assertEquals("Задача", viewModel.state.value.tasksById[task.id]?.title)
+    }
+
     private fun viewModel(
         onCreate: suspend (LocalDate, Set<UUID>, Map<UUID, Int>) -> PlanRevision = { _, _, _ ->
             throw PlanException(PlanException.Code.NO_ACTIVE_DRAFT)
         },
         onAccept: suspend (RevisionId) -> AcceptResult = { AcceptResult.Stale },
         onCancel: suspend (RevisionId) -> Unit = {},
-        onUpdateOrder: suspend (LocalDate, Map<UUID, Int>) -> PlanRevision = { _, _ ->
+        onUpdateOrder: suspend (LocalDate, dev.neolevel.attention.domain.plan.DraftEdits) -> PlanRevision = { _, _ ->
             throw PlanException(PlanException.Code.NO_ACTIVE_DRAFT)
         },
         loadTasks: suspend () -> List<Task> = { emptyList() },
@@ -235,7 +246,7 @@ class TodayViewModelTest {
         date = date,
         observePlanDay = { dayFlow },
         createPlanDraft = onCreate,
-        updateDraftManualOrder = onUpdateOrder,
+        updateDraftEdits = onUpdateOrder,
         cancelPlanDraft = onCancel,
         acceptPlanDraft = onAccept,
         loadAvailableTasks = loadTasks,

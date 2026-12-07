@@ -74,8 +74,8 @@ fun TodayRoute(
                     createPlanDraft = { d, selected, order ->
                         container.createPlanDraft(d, selected, order)
                     },
-                    updateDraftManualOrder = { d, order ->
-                        container.updateDraftManualOrder(d, order)
+                    updateDraftEdits = { d, edits ->
+                        container.updateDraftEdits(d, edits)
                     },
                     cancelPlanDraft = { container.cancelPlanDraft(it) },
                     acceptPlanDraft = { container.acceptPlanDraft(it) },
@@ -143,6 +143,10 @@ fun TodayRoute(
                     onMoveDown = viewModel::moveDown,
                     onAccept = viewModel::acceptDraft,
                     onCancel = viewModel::cancelDraft,
+                    onTogglePin = viewModel::togglePin,
+                    onEditTime = viewModel::setPinTime,
+                    onRemove = viewModel::removeFromDraft,
+                    onRestore = viewModel::restoreToDraft,
                 )
                 day?.plan != null -> PlanContent(
                     day = day,
@@ -217,7 +221,12 @@ private fun DraftContent(
     onMoveDown: (UUID) -> Unit,
     onAccept: () -> Unit,
     onCancel: () -> Unit,
+    onTogglePin: (UUID) -> Unit,
+    onEditTime: (UUID, java.time.LocalTime) -> Unit,
+    onRemove: (UUID) -> Unit,
+    onRestore: (UUID) -> Unit,
 ) {
+    var timeEditTarget by remember { mutableStateOf<UUID?>(null) }
     Text(stringResource(R.string.today_preview_title), style = MaterialTheme.typography.titleLarge)
     PlanResultContent(
         result = draft.result,
@@ -226,11 +235,98 @@ private fun DraftContent(
         editable = true,
         onMoveUp = onMoveUp,
         onMoveDown = onMoveDown,
+        pins = draft.edits.pins.keys,
+        onTogglePin = onTogglePin,
+        onEditTime = { timeEditTarget = it },
+        onRemove = onRemove,
     )
+    if (draft.edits.removedTaskIds.isNotEmpty()) {
+        Text(stringResource(R.string.today_removed_title), style = MaterialTheme.typography.titleSmall)
+        draft.edits.removedTaskIds.forEach { id ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = tasks[id]?.title ?: stringResource(R.string.today_task_unavailable),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = { onRestore(id) }) {
+                    Text(stringResource(R.string.today_restore_task))
+                }
+            }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onAccept) { Text(stringResource(R.string.today_accept)) }
         OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.today_cancel)) }
     }
+
+    timeEditTarget?.let { target ->
+        PinTimeDialog(
+            windowStart = draft.windowStart.atZone(zoneId).toLocalTime(),
+            windowEnd = draft.windowEnd.atZone(zoneId).toLocalTime(),
+            onConfirm = { time ->
+                onEditTime(target, time)
+                timeEditTarget = null
+            },
+            onDismiss = { timeEditTarget = null },
+        )
+    }
+}
+
+@Composable
+private fun PinTimeDialog(
+    windowStart: java.time.LocalTime,
+    windowEnd: java.time.LocalTime,
+    onConfirm: (java.time.LocalTime) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.today_time_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it.filter(Char::isDigit).take(4)
+                        error = false
+                    },
+                    label = { Text(stringResource(R.string.today_time_hint)) },
+                    isError = error,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.testTag("pin_time_input"),
+                )
+                if (error) {
+                    Text(
+                        text = stringResource(R.string.today_time_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val parsed = runCatching {
+                    java.time.LocalTime.of(text.take(2).toInt(), text.drop(2).toInt())
+                }.getOrNull()
+                if (text.length == 4 && parsed != null && !parsed.isBefore(windowStart) && parsed.isBefore(windowEnd)) {
+                    onConfirm(parsed)
+                } else {
+                    error = true
+                }
+            }) { Text(stringResource(R.string.today_time_apply)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.today_cancel)) }
+        },
+    )
 }
 
 @Composable
@@ -445,6 +541,10 @@ private fun PlanResultContent(
     editable: Boolean,
     onMoveUp: (UUID) -> Unit,
     onMoveDown: (UUID) -> Unit,
+    pins: Set<UUID> = emptySet(),
+    onTogglePin: ((UUID) -> Unit)? = null,
+    onEditTime: ((UUID) -> Unit)? = null,
+    onRemove: ((UUID) -> Unit)? = null,
 ) {
     val formatter = DateTimeFormatter.ofPattern("HH:mm")
     LazyColumn(
@@ -483,12 +583,48 @@ private fun PlanResultContent(
                             )
                         }
                     }
-                    if (editable && !block.pinned) {
-                        TextButton(onClick = { onMoveUp(block.taskId) }) {
-                            Text("↑", style = MaterialTheme.typography.titleLarge)
-                        }
-                        TextButton(onClick = { onMoveDown(block.taskId) }) {
-                            Text("↓", style = MaterialTheme.typography.titleLarge)
+                    if (editable) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (!block.pinned) {
+                                Row {
+                                    TextButton(onClick = { onMoveUp(block.taskId) }) {
+                                        Text("↑", style = MaterialTheme.typography.titleLarge)
+                                    }
+                                    TextButton(onClick = { onMoveDown(block.taskId) }) {
+                                        Text("↓", style = MaterialTheme.typography.titleLarge)
+                                    }
+                                }
+                            }
+                            Row {
+                                onTogglePin?.let { toggle ->
+                                    TextButton(
+                                        onClick = { toggle(block.taskId) },
+                                        modifier = Modifier.testTag("pin_${block.taskId}"),
+                                    ) {
+                                        Text(
+                                            stringResource(
+                                                if (block.taskId in pins) R.string.today_unpin else R.string.today_pin,
+                                            ),
+                                        )
+                                    }
+                                }
+                                onEditTime?.let { editTime ->
+                                    TextButton(
+                                        onClick = { editTime(block.taskId) },
+                                        modifier = Modifier.testTag("time_${block.taskId}"),
+                                    ) {
+                                        Text(stringResource(R.string.today_edit_time))
+                                    }
+                                }
+                                onRemove?.let { remove ->
+                                    TextButton(
+                                        onClick = { remove(block.taskId) },
+                                        modifier = Modifier.testTag("remove_${block.taskId}"),
+                                    ) {
+                                        Text(stringResource(R.string.today_remove_task))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -553,6 +689,7 @@ private fun Message.asText(): String = when (this) {
     Message.CANCELLED -> stringResource(R.string.today_message_cancelled)
     Message.OUTCOME_APPLIED -> stringResource(R.string.today_message_outcome)
     Message.OUTCOME_FAILED -> stringResource(R.string.today_message_outcome_failed)
+    Message.CONFLICTS -> stringResource(R.string.today_message_conflicts)
 }
 
 private fun PlanningReason.textRes(): Int = when (this) {
@@ -570,4 +707,5 @@ private val errorMessages = setOf(
     Message.EXPIRED,
     Message.INVALID,
     Message.OUTCOME_FAILED,
+    Message.CONFLICTS,
 )

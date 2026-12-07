@@ -206,4 +206,59 @@ class MainActivityTest {
         }
         composeTestRule.onNodeWithText(title).assertExists()
     }
+
+    @Test
+    fun draftEditsPinRemoveRestore() {
+        launchApp()
+        val title = "Правки ${System.currentTimeMillis()}"
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Сегодня").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("open_inbox").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithContentDescription("Добавить задачу").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithContentDescription("Добавить задачу").performClick()
+        composeTestRule.onNodeWithText("Название").performTextInput(title)
+        composeTestRule.onNodeWithText("Длительность, минуты").performTextInput("30")
+        composeTestRule.onNodeWithText("Сохранить").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("open_today").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText(title).performClick()
+        composeTestRule.onNodeWithTag("create_plan_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Предпросмотр плана").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Закрепить").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithText("Закрепить").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Открепить").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Открепить").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Закрепить").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithText("Убрать").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Убранные из черновика").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Вернуть").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Закрепить").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Принять").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 }

@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.neolevel.attention.data.AttentionDatabase
 import dev.neolevel.attention.data.MIGRATION_1_2
+import dev.neolevel.attention.data.MIGRATION_2_3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -29,7 +30,7 @@ class MigrationTest {
     )
 
     @Test
-    fun migrate1To2PreservesTasksAndCreatesPlanTables() {
+    fun migrate1To3PreservesTasksAndCreatesPlanTables() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.deleteDatabase(dbName)
         val v1 = context.openOrCreateDatabase(dbName, Context.MODE_PRIVATE, null)
@@ -70,7 +71,7 @@ class MigrationTest {
         v1.close()
 
         val migrated = Room.databaseBuilder(context, AttentionDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {
@@ -98,6 +99,11 @@ class MigrationTest {
                 assertTrue(m.moveToFirst())
                 assertEquals(0L, m.getLong(0))
             }
+            val edits = migrated.openHelper.readableDatabase.query(
+                "SELECT editsJson FROM plan_revisions LIMIT 0",
+                emptyArray(),
+            )
+            edits.use { assertEquals(1, it.columnCount) }
         } finally {
             migrated.close()
             context.deleteDatabase(dbName)

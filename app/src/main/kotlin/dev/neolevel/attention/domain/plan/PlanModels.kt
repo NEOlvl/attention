@@ -49,6 +49,12 @@ data class PlanItem(
     val deferredToDate: LocalDate?,
 )
 
+data class DraftEdits(
+    val manualOrder: Map<UUID, Int> = emptyMap(),
+    val pins: Map<UUID, Instant> = emptyMap(),
+    val removedTaskIds: Set<UUID> = emptySet(),
+)
+
 data class PlanRevision(
     val id: RevisionId,
     val planId: PlanId?,
@@ -63,6 +69,7 @@ data class PlanRevision(
     val result: PlanningResult,
     val state: RevisionState,
     val createdAt: Instant,
+    val edits: DraftEdits = DraftEdits(),
 )
 
 data class PlanDraft(

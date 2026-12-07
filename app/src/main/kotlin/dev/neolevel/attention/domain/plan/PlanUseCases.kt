@@ -4,6 +4,7 @@ import dev.neolevel.attention.domain.Clock
 import dev.neolevel.attention.domain.IdGenerator
 import dev.neolevel.attention.domain.TaskRepository
 import dev.neolevel.attention.domain.planning.DeterministicPlanner
+import dev.neolevel.attention.domain.planning.FixedBlock
 import dev.neolevel.attention.domain.planning.PlanningResult
 import dev.neolevel.attention.domain.planning.PlanningSnapshot
 import dev.neolevel.attention.domain.planning.PlanningTask
@@ -114,17 +115,28 @@ class CreatePlanDraft(
     }
 }
 
-class UpdateDraftManualOrder(
+class UpdateDraftEdits(
     private val planRepository: PlanRepository,
     private val taskRepository: TaskRepository,
     private val planner: DeterministicPlanner,
     private val clock: Clock,
 ) {
-    suspend operator fun invoke(date: LocalDate, manualOrder: Map<UUID, Int>): PlanRevision {
+    suspend operator fun invoke(date: LocalDate, edits: DraftEdits): PlanRevision {
         val current = planRepository.getDraft(date) ?: throw PlanException(PlanException.Code.NO_ACTIVE_DRAFT)
-        val tasks = current.result.allTaskIds()
-            .mapNotNull { taskRepository.getById(it) }
-            .filter { !it.isCompleted }
+        val allIds = current.result.allTaskIds() + current.edits.removedTaskIds
+        val tasksById = allIds.mapNotNull { taskRepository.getById(it) }.associateBy { it.id }
+        edits.pins.keys.forEach { id ->
+            val task = tasksById[id] ?: throw PlanException(PlanException.Code.ITEM_NOT_FOUND)
+            if (task.durationMinutes == null) throw PlanException(PlanException.Code.INVALID_TRANSITION)
+        }
+        val tasks = allIds.mapNotNull { tasksById[it] }
+            .filter { !it.isCompleted && it.id !in edits.removedTaskIds }
+        val fixedBlocks = edits.pins.mapNotNull { (id, start) ->
+            val task = tasksById[id] ?: return@mapNotNull null
+            if (id in edits.removedTaskIds) return@mapNotNull null
+            val duration = task.durationMinutes ?: return@mapNotNull null
+            FixedBlock(id, start, start.plusSeconds(duration * 60L))
+        }
         val result = planner.plan(
             PlanningSnapshot(
                 now = clock.now(),
@@ -134,11 +146,11 @@ class UpdateDraftManualOrder(
                     end = current.windowEnd.atZone(current.zoneId).toLocalTime(),
                     zoneId = current.zoneId,
                 ),
-                tasks = tasks.map { PlanningTask(it, manualOrder[it.id]) },
-                fixedBlocks = emptyList(),
+                tasks = tasks.map { PlanningTask(it, edits.manualOrder[it.id]) },
+                fixedBlocks = fixedBlocks,
             ),
         )
-        val updated = current.copy(result = result, createdAt = clock.now())
+        val updated = current.copy(result = result, edits = edits, createdAt = clock.now())
         if (!planRepository.saveDraft(updated)) throw PlanException(PlanException.Code.STALE)
         return updated
     }
@@ -220,6 +232,7 @@ class AcceptPlanDraft(
         val revision = planRepository.getRevision(revisionId) ?: return AcceptResult.Stale
         if (revision.state == RevisionState.ACCEPTED) return AcceptResult.AlreadyAccepted
         if (revision.state != RevisionState.PENDING) return AcceptResult.Stale
+        if (revision.result.conflicts.isNotEmpty()) return AcceptResult.UnresolvedConflicts
         val now = clock.now()
         val plan = revision.toPlan()
         val items = revision.toItems(plan.id)
