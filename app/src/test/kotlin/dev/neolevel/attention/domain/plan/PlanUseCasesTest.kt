@@ -1,0 +1,359 @@
+package dev.neolevel.attention.domain.plan
+
+import dev.neolevel.attention.domain.Clock
+import dev.neolevel.attention.domain.IdGenerator
+import dev.neolevel.attention.domain.TaskRepository
+import dev.neolevel.attention.domain.model.Priority
+import dev.neolevel.attention.domain.model.Task
+import dev.neolevel.attention.domain.planning.DeterministicPlanner
+import dev.neolevel.attention.domain.planning.PlanningBlock
+import dev.neolevel.attention.domain.planning.PlanningReason
+import dev.neolevel.attention.domain.planning.PlanningResult
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlanUseCasesTest {
+    private val zone = ZoneId.of("Europe/Moscow")
+    private val date = LocalDate.parse("2026-12-07")
+    private val now = Instant.parse("2026-12-07T05:00:00Z")
+    private val tasks = mutableMapOf<UUID, Task>()
+    private lateinit var taskRepository: FakeTaskRepository
+    private lateinit var planRepository: FakePlanRepository
+    private val clock = FakeClock(now)
+    private val ids = FakeIdGenerator()
+    private val planner = DeterministicPlanner()
+    private var currentInputVersion = 0L
+
+    @org.junit.Before
+    fun setUp() {
+        planRepository = FakePlanRepository(tasks)
+        taskRepository = FakeTaskRepository(tasks) { currentInputVersion++ }
+        planRepository.setInputVersionProvider { currentInputVersion }
+    }
+
+    @Test
+    fun `draft does not create active plan until accepted`() = runTest {
+        val task = addTask("Task")
+        val revision = createDraft(selected = setOf(task.id))
+
+        assertEquals(RevisionState.PENDING, revision.state)
+        assertNull(planRepository.getPlan(date))
+        assertEquals(1, revision.result.blocks.size)
+    }
+
+    @Test
+    fun `accept writes plan items atomically and is idempotent`() = runTest {
+        val first = addTask("First")
+        val second = addTask("Second")
+        val revision = createDraft(selected = setOf(first.id, second.id))
+
+        val accepted = acceptDraft(revision.id)
+        assertEquals(AcceptResult.Accepted, accepted)
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        assertEquals(1L, plan.version)
+        assertEquals(2, planRepository.getItems(plan.id).size)
+        assertNull(planRepository.getDraft(date))
+        assertEquals(RevisionState.ACCEPTED, planRepository.getRevision(revision.id)?.state)
+
+        val again = acceptDraft(revision.id)
+        assertEquals(AcceptResult.AlreadyAccepted, again)
+        assertEquals(1L, planRepository.getPlan(date)?.version)
+    }
+
+    @Test
+    fun `accept becomes stale after task changes`() = runTest {
+        val task = addTask("Task")
+        val revision = createDraft(selected = setOf(task.id))
+        taskRepository.save(task.copy(title = "Changed", updatedAt = now.plusSeconds(1)))
+
+        val result = acceptDraft(revision.id)
+        assertEquals(AcceptResult.Stale, result)
+        assertNull(planRepository.getPlan(date))
+        assertEquals(RevisionState.PENDING, planRepository.getRevision(revision.id)?.state)
+    }
+
+    @Test
+    fun `accept is invalid when block moved into past`() = runTest {
+        val task = addTask("Task")
+        val revision = createDraft(selected = setOf(task.id))
+        clock.now = now.plusSeconds(3600)
+
+        val result = acceptDraft(revision.id)
+        assertEquals(AcceptResult.InvalidPlan, result)
+        assertNull(planRepository.getPlan(date))
+    }
+
+    @Test
+    fun `cancel leaves active plan unchanged`() = runTest {
+        val first = addTask("First")
+        val revision = createDraft(selected = setOf(first.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(revision.id))
+        val active = planRepository.getPlan(date)
+
+        cancelDraft(revision.id)
+        assertEquals(active, planRepository.getPlan(date))
+        assertEquals(1, planRepository.getItems(requireNotNull(active).id).size)
+
+        val second = addTask("Second")
+        val otherDate = date.plusDays(1)
+        val next = CreatePlanDraft(planRepository, taskRepository, planner, clock, ids, zone)(
+            otherDate,
+            setOf(second.id),
+        )
+        cancelDraft(next.id)
+        assertNull(planRepository.getDraft(otherDate))
+        assertNull(planRepository.getPlan(otherDate))
+    }
+
+    @Test
+    fun `manual order override is used by planner`() = runTest {
+        val high = addTask("High", priority = Priority.HIGH)
+        val low = addTask("Low", priority = Priority.LOW)
+        val revision = createDraft(selected = setOf(high.id, low.id))
+        val updated = updateOrder(date, mapOf(low.id to 1, high.id to 2))
+
+        assertNotEquals(revision.result.blocks.map { it.taskId }, updated.result.blocks.map { it.taskId })
+        assertEquals(low.id, updated.result.blocks.first().taskId)
+        assertTrue(updated.result.blocks.first().start.isBefore(updated.result.blocks[1].start))
+    }
+
+    @Test
+    fun `draft survives repository recreation`() = runTest {
+        val task = addTask("Task")
+        val revision = createDraft(selected = setOf(task.id))
+        val recreated = FakePlanRepository(tasks)
+        recreated.restore(planRepository.snapshot())
+
+        assertEquals(revision.id, recreated.getDraft(date)?.id)
+        assertEquals(1, recreated.getDraft(date)?.result?.blocks?.size)
+    }
+
+    @Test
+    fun `new draft replaces previous pending draft`() = runTest {
+        val first = addTask("First")
+        val second = addTask("Second")
+        val old = createDraft(selected = setOf(first.id))
+        val new = createDraft(selected = setOf(second.id))
+
+        assertNotEquals(old.id, new.id)
+        assertEquals(new.id, planRepository.getDraft(date)?.id)
+    }
+
+    @Test
+    fun `accepted draft can be observed as plan day state`() = runTest {
+        val task = addTask("Task")
+        val revision = createDraft(selected = setOf(task.id))
+        acceptDraft(revision.id)
+
+        val state = ObservePlanDay(planRepository)(date).first()
+        requireNotNull(state.plan)
+        assertEquals(1, state.items.size)
+        assertNull(state.draft)
+    }
+
+    private suspend fun createDraft(selected: Set<UUID>): PlanRevision =
+        CreatePlanDraft(planRepository, taskRepository, planner, clock, ids, zone)(date, selected)
+
+    private suspend fun updateOrder(date: LocalDate, order: Map<UUID, Int>): PlanRevision =
+        UpdateDraftManualOrder(planRepository, taskRepository, planner, clock)(date, order)
+
+    private suspend fun acceptDraft(id: RevisionId): AcceptResult =
+        AcceptPlanDraft(planRepository, taskRepository, clock, ids)(id)
+
+    private suspend fun cancelDraft(id: RevisionId) =
+        CancelPlanDraft(planRepository)(id)
+
+    private fun addTask(
+        title: String,
+        priority: Priority = Priority.MEDIUM,
+        duration: Int = 60,
+    ): Task {
+        val task = Task(
+            id = UUID.nameUUIDFromBytes(title.toByteArray()),
+            title = title,
+            description = "",
+            durationMinutes = duration,
+            dueAt = null,
+            scheduledDate = null,
+            priority = priority,
+            createdAt = now,
+            updatedAt = now,
+            completedAt = null,
+        )
+        tasks[task.id] = task
+        return task
+    }
+
+    private class FakeClock(var now: Instant) : Clock {
+        override fun now(): Instant = now
+    }
+
+    private class FakeIdGenerator : IdGenerator {
+        private var counter = 0
+        override fun newId(): UUID = UUID.fromString(
+            "10000000-0000-0000-0000-${(++counter).toString().padStart(12, '0')}",
+        )
+    }
+
+    private class FakeTaskRepository(
+        private val tasks: MutableMap<UUID, Task>,
+        private val onVersionChanged: () -> Unit,
+    ) : TaskRepository {
+        private val flow = MutableStateFlow<List<Task>>(emptyList())
+        override fun observeInbox(): Flow<List<Task>> = flow
+        override suspend fun getById(id: UUID): Task? = tasks[id]
+        override suspend fun getUncompleted(): List<Task> = tasks.values.filter { !it.isCompleted }
+        override suspend fun save(task: Task) {
+            tasks[task.id] = task
+            flow.value = tasks.values.toList()
+            onVersionChanged()
+        }
+        override suspend fun delete(id: UUID) {
+            tasks.remove(id)
+            flow.value = tasks.values.toList()
+            onVersionChanged()
+        }
+    }
+
+    private class FakePlanRepository(
+        private val tasks: MutableMap<UUID, Task>,
+    ) : PlanRepository {
+        private var inputVersion = 0L
+        private var settingsVersion = 0L
+        private var inputVersionProvider: () -> Long = { inputVersion }
+
+        fun setInputVersionProvider(provider: () -> Long) {
+            inputVersionProvider = provider
+        }
+        private var plan: DailyPlan? = null
+        private val items = mutableListOf<PlanItem>()
+        private val revisions = mutableMapOf<RevisionId, PlanRevision>()
+        private var draftId: RevisionId? = null
+
+        override fun observePlan(date: LocalDate): Flow<DailyPlan?> = MutableStateFlow(plan)
+        override fun observeItems(planId: PlanId): Flow<List<PlanItem>> =
+            MutableStateFlow(items.filter { it.planId == planId })
+        override fun observeDraft(date: LocalDate): Flow<PlanRevision?> =
+            MutableStateFlow(draftId?.let(revisions::get))
+
+        override suspend fun getPlan(date: LocalDate): DailyPlan? = plan?.takeIf { it.date == date }
+        override suspend fun getPlanById(id: PlanId): DailyPlan? = plan?.takeIf { it.id == id }
+        override suspend fun getItems(planId: PlanId): List<PlanItem> = items.filter { it.planId == planId }
+        override suspend fun getDraft(date: LocalDate): PlanRevision? =
+            draftId?.let(revisions::get)?.takeIf { it.date == date }
+        override suspend fun getRevision(id: RevisionId): PlanRevision? = revisions[id]
+        override suspend fun activePlansOverlapping(
+            start: Instant,
+            end: Instant,
+            excludeId: PlanId?,
+        ): List<DailyPlan> = listOfNotNull(plan).filter { it.id != excludeId && it.windowStart < end && it.windowEnd > start }
+
+        override suspend fun inputVersion(): Long = inputVersionProvider()
+        override suspend fun settingsVersion(): Long = settingsVersion
+
+        override suspend fun saveDraft(revision: PlanRevision): Boolean {
+            val existing = revisions[revision.id]
+            if (existing?.state == RevisionState.ACCEPTED) return false
+            revisions[revision.id] = revision
+            draftId = revision.id
+            return true
+        }
+
+        override suspend fun deleteDraft(id: RevisionId) {
+            revisions.remove(id)
+            if (draftId == id) draftId = null
+        }
+
+        override suspend fun acceptDraft(
+            revision: PlanRevision,
+            plan: DailyPlan,
+            items: List<PlanItem>,
+            expectedInputVersion: Long,
+            expectedSettingsVersion: Long,
+            expectedNow: Instant,
+            currentTasks: Map<UUID, Task>,
+        ): AcceptResult {
+            val stored = revisions[revision.id] ?: return AcceptResult.Stale
+            if (stored.state == RevisionState.ACCEPTED) return AcceptResult.AlreadyAccepted
+            if (stored.state != RevisionState.PENDING) return AcceptResult.Stale
+            if (stored.inputVersion != inputVersionProvider()) return AcceptResult.Stale
+            if (stored.settingsVersion != settingsVersion) return AcceptResult.Stale
+            if (stored.basePlanVersion != (this.plan?.version ?: 0L)) return AcceptResult.Stale
+            if (stored.planId != null && stored.planId != plan.id) return AcceptResult.Stale
+            if (plan.version != stored.basePlanVersion + 1) return AcceptResult.Stale
+            if (!plan.windowStart.isBefore(plan.windowEnd)) return AcceptResult.InvalidPlan
+            if (!expectedNow.isBefore(plan.windowEnd)) return AcceptResult.Expired
+            val lower = maxOf(plan.windowStart, expectedNow)
+            val blocks = items.filter { it.start != null }
+            if (blocks.any { it.start == null || it.end == null || !it.start.isBefore(it.end) }) {
+                return AcceptResult.InvalidPlan
+            }
+            if (blocks.any { !it.pinned && requireNotNull(it.start).isBefore(lower) }) {
+                return AcceptResult.InvalidPlan
+            }
+            if (blocks.any { requireNotNull(it.start).isBefore(plan.windowStart) ||
+                    requireNotNull(it.end).isAfter(plan.windowEnd) }) {
+                return AcceptResult.InvalidPlan
+            }
+            val sorted = blocks.sortedBy { it.start }
+            sorted.zipWithNext { a, b ->
+                if (requireNotNull(a.end).isAfter(requireNotNull(b.start))) return AcceptResult.InvalidPlan
+            }
+            if (items.any { currentTasks[it.taskId]?.completedAt != null }) return AcceptResult.InvalidPlan
+            this.plan = plan
+            this.items.clear()
+            this.items += items
+            revisions[revision.id] = stored.copy(state = RevisionState.ACCEPTED)
+            draftId = null
+            return AcceptResult.Accepted
+        }
+
+        override suspend fun applyOutcome(
+            planId: PlanId,
+            taskId: UUID,
+            expectedOutcome: PlanItemOutcome,
+            updatedItem: PlanItem,
+            updatedTask: Task,
+        ): Boolean {
+            val index = items.indexOfFirst { it.planId == planId && it.taskId == taskId }
+            if (index < 0 || items[index].outcome != expectedOutcome) return false
+            items[index] = updatedItem
+            tasks[taskId] = updatedTask
+            return true
+        }
+
+        fun snapshot(): Snapshot = Snapshot(plan, items.toList(), revisions.toMap(), draftId, inputVersion)
+        fun restore(snapshot: Snapshot) {
+            plan = snapshot.plan
+            items.clear()
+            items += snapshot.items
+            revisions.clear()
+            revisions += snapshot.revisions
+            draftId = snapshot.draftId
+            inputVersion = snapshot.inputVersion
+        }
+
+        data class Snapshot(
+            val plan: DailyPlan?,
+            val items: List<PlanItem>,
+            val revisions: Map<RevisionId, PlanRevision>,
+            val draftId: RevisionId?,
+            val inputVersion: Long,
+        )
+
+        private fun maxOf(first: Instant, second: Instant): Instant =
+            if (first.isAfter(second)) first else second
+    }
+}

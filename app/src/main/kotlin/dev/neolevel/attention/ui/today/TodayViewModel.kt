@@ -1,0 +1,214 @@
+package dev.neolevel.attention.ui.today
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.neolevel.attention.domain.model.Task
+import dev.neolevel.attention.domain.plan.AcceptResult
+import dev.neolevel.attention.domain.plan.PlanDayState
+import dev.neolevel.attention.domain.plan.PlanException
+import dev.neolevel.attention.domain.plan.PlanId
+import dev.neolevel.attention.domain.plan.PlanItemOutcome
+import dev.neolevel.attention.domain.plan.PlanRevision
+import dev.neolevel.attention.domain.plan.RevisionId
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class TodayUiState(
+    val date: LocalDate,
+    val day: PlanDayState? = null,
+    val availableTasks: List<Task> = emptyList(),
+    val tasksById: Map<UUID, Task> = emptyMap(),
+    val selectedTaskIds: Set<UUID> = emptySet(),
+    val manualOrder: Map<UUID, Int> = emptyMap(),
+    val message: Message? = null,
+) {
+    enum class Message {
+        SELECT_TASKS,
+        PLAN_ALREADY_ACTIVE,
+        NO_DRAFT,
+        STALE,
+        EXPIRED,
+        INVALID,
+        ACCEPTED,
+        ALREADY_ACCEPTED,
+        CANCELLED,
+        OUTCOME_APPLIED,
+        OUTCOME_FAILED,
+    }
+}
+
+class TodayViewModel(
+    private val date: LocalDate,
+    private val observePlanDay: (LocalDate) -> Flow<PlanDayState>,
+    private val createPlanDraft: suspend (LocalDate, Set<UUID>, Map<UUID, Int>) -> PlanRevision,
+    private val updateDraftManualOrder: suspend (LocalDate, Map<UUID, Int>) -> PlanRevision,
+    private val cancelPlanDraft: suspend (RevisionId) -> Unit,
+    private val acceptPlanDraft: suspend (RevisionId) -> AcceptResult,
+    private val loadAvailableTasks: suspend () -> List<Task>,
+    private val setPlanItemOutcome: suspend (PlanId, UUID, PlanItemOutcome, LocalDate?) -> Unit,
+    private val loadTask: suspend (UUID) -> Task?,
+) : ViewModel() {
+    private val _state = MutableStateFlow(TodayUiState(date = date))
+    val state: StateFlow<TodayUiState> = _state.asStateFlow()
+
+    private val dayState: StateFlow<PlanDayState?> = observePlanDay(date).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null,
+    )
+
+    init {
+        viewModelScope.launch {
+            dayState.collect { day ->
+                val ids = buildSet {
+                    day?.items?.forEach { add(it.taskId) }
+                    day?.draft?.result?.let { result ->
+                        result.blocks.forEach { add(it.taskId) }
+                        result.withoutTime.forEach { add(it.taskId) }
+                        result.proposedToMove.forEach { add(it.taskId) }
+                        result.conflicts.forEach { addAll(it.taskIds) }
+                    }
+                }
+                val loaded = mutableMapOf<UUID, Task>()
+                ids.forEach { id -> loadTask(id)?.let { loaded[id] = it } }
+                _state.update { current ->
+                    current.copy(
+                        day = day,
+                        tasksById = loaded,
+                        manualOrder = day?.draft?.result?.blocks.orEmpty()
+                            .mapIndexed { index, block -> block.taskId to index }
+                            .toMap(),
+                    )
+                }
+            }
+        }
+        refreshAvailable()
+    }
+
+    fun refreshAvailable() {
+        viewModelScope.launch {
+            val tasks = loadAvailableTasks()
+            _state.update { it.copy(availableTasks = tasks) }
+        }
+    }
+
+    fun toggleSelection(taskId: UUID) {
+        _state.update { current ->
+            val selected = if (taskId in current.selectedTaskIds) {
+                current.selectedTaskIds - taskId
+            } else {
+                current.selectedTaskIds + taskId
+            }
+            current.copy(selectedTaskIds = selected)
+        }
+    }
+
+    fun createDraft() {
+        val selected = _state.value.selectedTaskIds
+        if (selected.isEmpty()) {
+            _state.update { it.copy(message = TodayUiState.Message.SELECT_TASKS) }
+            return
+        }
+        _state.update { it.copy(message = null) }
+        viewModelScope.launch {
+            try {
+                createPlanDraft(date, selected, _state.value.manualOrder)
+                refreshAvailable()
+            } catch (_: IllegalStateException) {
+                _state.update { it.copy(message = TodayUiState.Message.INVALID) }
+            } catch (e: PlanException) {
+                _state.update { it.copy(message = e.code.toMessage()) }
+            }
+        }
+    }
+
+    fun moveUp(taskId: UUID) = reorder(taskId, -1)
+
+    fun moveDown(taskId: UUID) = reorder(taskId, 1)
+
+    private fun reorder(taskId: UUID, direction: Int) {
+        val draft = _state.value.day?.draft ?: return
+        val order = draft.result.blocks.map { it.taskId }.toMutableList()
+        val index = order.indexOf(taskId)
+        val target = index + direction
+        if (index < 0 || target !in order.indices) return
+        order[index] = order[target].also { order[target] = order[index] }
+        val manualOrder = order.mapIndexed { position, id -> id to (position + 1) }.toMap()
+        viewModelScope.launch {
+            try {
+                updateDraftManualOrder(date, manualOrder)
+            } catch (_: PlanException) {
+                _state.update { it.copy(message = TodayUiState.Message.STALE) }
+            } catch (_: IllegalStateException) {
+                _state.update { it.copy(message = TodayUiState.Message.STALE) }
+            }
+        }
+    }
+
+    fun cancelDraft() {
+        val revision = _state.value.day?.draft ?: run {
+            _state.update { it.copy(message = TodayUiState.Message.NO_DRAFT) }
+            return
+        }
+        _state.update { it.copy(message = null) }
+        viewModelScope.launch {
+            try {
+                cancelPlanDraft(revision.id)
+                _state.update { it.copy(message = TodayUiState.Message.CANCELLED) }
+            } catch (_: PlanException) {
+                _state.update { it.copy(message = TodayUiState.Message.STALE) }
+            }
+        }
+    }
+
+    fun acceptDraft() {
+        val revision = _state.value.day?.draft ?: run {
+            _state.update { it.copy(message = TodayUiState.Message.NO_DRAFT) }
+            return
+        }
+        viewModelScope.launch {
+            val message = when (acceptPlanDraft(revision.id)) {
+                AcceptResult.Accepted -> TodayUiState.Message.ACCEPTED
+                AcceptResult.AlreadyAccepted -> TodayUiState.Message.ALREADY_ACCEPTED
+                AcceptResult.Stale -> TodayUiState.Message.STALE
+                AcceptResult.Expired -> TodayUiState.Message.EXPIRED
+                AcceptResult.InvalidPlan -> TodayUiState.Message.INVALID
+            }
+            _state.update { it.copy(message = message) }
+            refreshAvailable()
+        }
+    }
+
+    fun setOutcome(taskId: UUID, outcome: PlanItemOutcome, deferredToDate: LocalDate? = null) {
+        val planId = _state.value.day?.plan?.id ?: return
+        viewModelScope.launch {
+            try {
+                setPlanItemOutcome(planId, taskId, outcome, deferredToDate)
+                _state.update { it.copy(message = TodayUiState.Message.OUTCOME_APPLIED) }
+                refreshAvailable()
+            } catch (e: PlanException) {
+                _state.update { it.copy(message = e.code.toMessage()) }
+            } catch (_: IllegalStateException) {
+                _state.update { it.copy(message = TodayUiState.Message.OUTCOME_FAILED) }
+            }
+        }
+    }
+}
+
+private fun PlanException.Code.toMessage(): TodayUiState.Message = when (this) {
+    PlanException.Code.NO_TASKS_SELECTED -> TodayUiState.Message.SELECT_TASKS
+    PlanException.Code.PLAN_ALREADY_ACTIVE -> TodayUiState.Message.PLAN_ALREADY_ACTIVE
+    PlanException.Code.WINDOW_INVALID -> TodayUiState.Message.INVALID
+    PlanException.Code.NO_ACTIVE_DRAFT -> TodayUiState.Message.NO_DRAFT
+    PlanException.Code.STALE -> TodayUiState.Message.STALE
+    PlanException.Code.ITEM_NOT_FOUND -> TodayUiState.Message.OUTCOME_FAILED
+    PlanException.Code.INVALID_TRANSITION -> TodayUiState.Message.OUTCOME_FAILED
+}

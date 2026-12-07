@@ -1,0 +1,573 @@
+package dev.neolevel.attention.ui.today
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.neolevel.attention.AppContainer
+import dev.neolevel.attention.R
+import dev.neolevel.attention.domain.model.Task
+import dev.neolevel.attention.domain.plan.PlanDayState
+import dev.neolevel.attention.domain.plan.PlanItemOutcome
+import dev.neolevel.attention.domain.plan.PlanRevision
+import dev.neolevel.attention.domain.planning.PlanningReason
+import dev.neolevel.attention.domain.planning.PlanningResult
+import dev.neolevel.attention.ui.today.TodayUiState.Message
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TodayRoute(
+    container: AppContainer,
+    onOpenInbox: () -> Unit,
+) {
+    val viewModel: TodayViewModel = viewModel(
+        key = "today",
+        factory = viewModelFactory {
+            initializer {
+                TodayViewModel(
+                    date = container.today,
+                    observePlanDay = { container.observePlanDay(it) },
+                    createPlanDraft = { d, selected, order ->
+                        container.createPlanDraft(d, selected, order)
+                    },
+                    updateDraftManualOrder = { d, order ->
+                        container.updateDraftManualOrder(d, order)
+                    },
+                    cancelPlanDraft = { container.cancelPlanDraft(it) },
+                    acceptPlanDraft = { container.acceptPlanDraft(it) },
+                    loadAvailableTasks = { container.availableTasksForPlan() },
+                    setPlanItemOutcome = { planId, taskId, outcome, deferredToDate ->
+                        container.setPlanItemOutcome(planId, taskId, outcome, deferredToDate)
+                    },
+                    loadTask = { container.getTask(it) },
+                )
+            }
+        },
+    )
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshAvailable()
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.today_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onOpenInbox) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    TextButton(
+                        onClick = onOpenInbox,
+                        modifier = Modifier.testTag("open_inbox"),
+                    ) {
+                        Text(stringResource(R.string.today_open_inbox))
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            state.message?.let { message ->
+                Text(
+                    text = message.asText(),
+                    color = if (message in errorMessages) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            val day = state.day
+            when {
+                day?.draft != null -> DraftContent(
+                    draft = day.draft,
+                    tasks = state.tasksById,
+                    zoneId = container.zoneId,
+                    onMoveUp = viewModel::moveUp,
+                    onMoveDown = viewModel::moveDown,
+                    onAccept = viewModel::acceptDraft,
+                    onCancel = viewModel::cancelDraft,
+                )
+                day?.plan != null -> PlanContent(
+                    day = day,
+                    tasks = state.tasksById,
+                    zoneId = container.zoneId,
+                    planDate = day.plan.date,
+                    onOutcome = viewModel::setOutcome,
+                )
+                else -> SelectionContent(
+                    tasks = state.availableTasks,
+                    selected = state.selectedTaskIds,
+                    onToggle = viewModel::toggleSelection,
+                    onCreate = viewModel::createDraft,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionContent(
+    tasks: List<Task>,
+    selected: Set<UUID>,
+    onToggle: (UUID) -> Unit,
+    onCreate: () -> Unit,
+) {
+    Text(stringResource(R.string.today_select_hint), style = MaterialTheme.typography.bodyLarge)
+    if (tasks.isEmpty()) {
+        Text(stringResource(R.string.today_no_tasks), style = MaterialTheme.typography.bodyMedium)
+    }
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 320.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(tasks, key = { it.id }) { task ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle(task.id) }
+                    .testTag("select_${task.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = task.id in selected,
+                    onCheckedChange = { onToggle(task.id) },
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(task.title, style = MaterialTheme.typography.titleMedium)
+                    Text(task.selectionDetails(), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+    Button(
+        onClick = onCreate,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("create_plan_button"),
+    ) {
+        Text(stringResource(R.string.today_create_plan))
+    }
+}
+
+@Composable
+private fun DraftContent(
+    draft: PlanRevision,
+    tasks: Map<UUID, Task>,
+    zoneId: ZoneId,
+    onMoveUp: (UUID) -> Unit,
+    onMoveDown: (UUID) -> Unit,
+    onAccept: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Text(stringResource(R.string.today_preview_title), style = MaterialTheme.typography.titleLarge)
+    PlanResultContent(
+        result = draft.result,
+        tasks = tasks,
+        zoneId = zoneId,
+        editable = true,
+        onMoveUp = onMoveUp,
+        onMoveDown = onMoveDown,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onAccept) { Text(stringResource(R.string.today_accept)) }
+        OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.today_cancel)) }
+    }
+}
+
+@Composable
+private fun PlanContent(
+    day: PlanDayState,
+    tasks: Map<UUID, Task>,
+    zoneId: ZoneId,
+    planDate: LocalDate,
+    onOutcome: (UUID, PlanItemOutcome, LocalDate?) -> Unit,
+) {
+    Text(stringResource(R.string.today_plan_title), style = MaterialTheme.typography.titleLarge)
+    val formatter = DateTimeFormatter.ofPattern("HH:mm")
+    var pendingDefer by remember { mutableStateOf<UUID?>(null) }
+    val (executable, history) = day.items.partition { it.outcome == PlanItemOutcome.UNMARKED }
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(executable, key = { it.taskId }) { item ->
+            PlanItemCard(
+                item = item,
+                tasks = tasks,
+                zoneId = zoneId,
+                formatter = formatter,
+                onOutcome = onOutcome,
+                onDefer = { pendingDefer = item.taskId },
+            )
+        }
+        if (history.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.today_history_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            items(history, key = { "history_${it.taskId}" }) { item ->
+                PlanItemCard(
+                    item = item,
+                    tasks = tasks,
+                    zoneId = zoneId,
+                    formatter = formatter,
+                    onOutcome = onOutcome,
+                    onDefer = { pendingDefer = item.taskId },
+                )
+            }
+        }
+    }
+
+    pendingDefer?.let { taskId ->
+        DeferDialog(
+            planDate = planDate,
+            onConfirm = { date ->
+                onOutcome(taskId, PlanItemOutcome.DEFERRED, date)
+                pendingDefer = null
+            },
+            onDismiss = { pendingDefer = null },
+        )
+    }
+}
+
+@Composable
+private fun PlanItemCard(
+    item: dev.neolevel.attention.domain.plan.PlanItem,
+    tasks: Map<UUID, Task>,
+    zoneId: ZoneId,
+    formatter: DateTimeFormatter,
+    onOutcome: (UUID, PlanItemOutcome, LocalDate?) -> Unit,
+    onDefer: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            val time = item.start?.atZone(zoneId)?.format(formatter)?.let { start ->
+                "$start–${item.end?.atZone(zoneId)?.format(formatter)}"
+            } ?: stringResource(R.string.today_without_time_short)
+            val title = tasks[item.taskId]?.title ?: stringResource(R.string.today_task_unavailable)
+            Text(
+                text = "$time · $title",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            OutcomeLabel(item)
+            OutcomeActions(
+                item = item,
+                onOutcome = onOutcome,
+                onDefer = onDefer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OutcomeLabel(item: dev.neolevel.attention.domain.plan.PlanItem) {
+    val dateFormatter = DateTimeFormatter.ofPattern("dd.MM.uuuu")
+    val text = when (item.outcome) {
+        PlanItemOutcome.UNMARKED -> null
+        PlanItemOutcome.COMPLETED -> stringResource(R.string.today_outcome_completed)
+        PlanItemOutcome.SKIPPED -> stringResource(R.string.today_outcome_skipped)
+        PlanItemOutcome.DEFERRED -> item.deferredToDate?.let {
+            stringResource(R.string.today_outcome_deferred_to, it.format(dateFormatter))
+        } ?: stringResource(R.string.today_outcome_deferred_inbox)
+    }
+    if (text != null) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun OutcomeActions(
+    item: dev.neolevel.attention.domain.plan.PlanItem,
+    onOutcome: (UUID, PlanItemOutcome, LocalDate?) -> Unit,
+    onDefer: () -> Unit,
+) {
+    when (item.outcome) {
+        PlanItemOutcome.UNMARKED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(
+                onClick = { onOutcome(item.taskId, PlanItemOutcome.COMPLETED, null) },
+                modifier = Modifier.testTag("complete_${item.taskId}"),
+            ) {
+                Text(stringResource(R.string.today_mark_completed))
+            }
+            TextButton(onClick = { onOutcome(item.taskId, PlanItemOutcome.SKIPPED, null) }) {
+                Text(stringResource(R.string.today_mark_skipped))
+            }
+            TextButton(onClick = onDefer) {
+                Text(stringResource(R.string.today_mark_defer))
+            }
+        }
+        PlanItemOutcome.COMPLETED, PlanItemOutcome.SKIPPED -> {
+            TextButton(onClick = { onOutcome(item.taskId, PlanItemOutcome.UNMARKED, null) }) {
+                Text(stringResource(R.string.today_unmark))
+            }
+        }
+        PlanItemOutcome.DEFERRED -> Unit
+    }
+}
+
+@Composable
+private fun DeferDialog(
+    planDate: LocalDate,
+    onConfirm: (LocalDate?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var dateInput by rememberSaveable { mutableStateOf("") }
+    var showError by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.today_defer_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.today_defer_message))
+                OutlinedTextField(
+                    value = dateInput,
+                    onValueChange = {
+                        dateInput = it
+                        showError = false
+                    },
+                    label = { Text(stringResource(R.string.task_due_date_hint)) },
+                    isError = showError,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("defer_date_input"),
+                )
+                if (showError) {
+                    Text(
+                        text = stringResource(R.string.today_defer_date_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val parsed = parseDeferDate(dateInput, planDate)
+                    if (dateInput.isBlank() || parsed != null) {
+                        onConfirm(parsed)
+                    } else {
+                        showError = true
+                    }
+                },
+                modifier = Modifier.testTag("defer_confirm"),
+            ) {
+                Text(stringResource(R.string.today_defer_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+private fun parseDeferDate(input: String, planDate: LocalDate): LocalDate? {
+    if (input.isBlank()) return null
+    val parsed = runCatching {
+        LocalDate.parse(input.trim(), DateTimeFormatter.ofPattern("dd.MM.uuuu"))
+    }.getOrNull() ?: return null
+    return parsed.takeIf { it.isAfter(planDate) }
+}
+
+@Composable
+private fun PlanResultContent(
+    result: PlanningResult,
+    tasks: Map<UUID, Task>,
+    zoneId: ZoneId,
+    editable: Boolean,
+    onMoveUp: (UUID) -> Unit,
+    onMoveDown: (UUID) -> Unit,
+) {
+    val formatter = DateTimeFormatter.ofPattern("HH:mm")
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (result.blocks.isEmpty()) {
+            item {
+                Text(stringResource(R.string.today_no_blocks), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        items(result.blocks, key = { it.taskId }) { block ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        val start = block.start.atZone(zoneId).format(formatter)
+                        val end = block.end.atZone(zoneId).format(formatter)
+                        val warningText = block.warnings.map { stringResource(it.textRes()) }
+                            .joinToString()
+                        Text(
+                            "$start–$end · " +
+                                (tasks[block.taskId]?.title
+                                    ?: stringResource(R.string.today_task_unavailable)),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        if (warningText.isNotEmpty()) {
+                            Text(
+                                text = warningText,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    if (editable && !block.pinned) {
+                        TextButton(onClick = { onMoveUp(block.taskId) }) {
+                            Text("↑", style = MaterialTheme.typography.titleLarge)
+                        }
+                        TextButton(onClick = { onMoveDown(block.taskId) }) {
+                            Text("↓", style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
+            }
+        }
+        if (result.withoutTime.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.today_without_time, result.withoutTime.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        if (result.proposedToMove.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.today_move_proposed, result.proposedToMove.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        if (result.conflicts.isNotEmpty()) {
+            item {
+                val conflictText = result.conflicts.map { stringResource(it.reason.textRes()) }
+                    .joinToString()
+                Text(
+                    text = conflictText,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Task.selectionDetails(): String {
+    val parts = mutableListOf<String>()
+    durationMinutes?.let { parts += stringResource(R.string.task_duration_value, it) }
+    dueAt?.let {
+        parts += stringResource(
+            R.string.task_due_value,
+            it.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm")),
+        )
+    }
+    scheduledDate?.let {
+        parts += stringResource(R.string.task_scheduled_value, it.format(DateTimeFormatter.ofPattern("dd.MM.uuuu")))
+    }
+    return parts.joinToString(" · ")
+}
+
+@Composable
+private fun Message.asText(): String = when (this) {
+    Message.SELECT_TASKS -> stringResource(R.string.today_message_select)
+    Message.PLAN_ALREADY_ACTIVE -> stringResource(R.string.today_message_active)
+    Message.NO_DRAFT -> stringResource(R.string.today_message_no_draft)
+    Message.STALE -> stringResource(R.string.today_message_stale)
+    Message.EXPIRED -> stringResource(R.string.today_message_expired)
+    Message.INVALID -> stringResource(R.string.today_message_invalid)
+    Message.ACCEPTED -> stringResource(R.string.today_message_accepted)
+    Message.ALREADY_ACCEPTED -> stringResource(R.string.today_message_already)
+    Message.CANCELLED -> stringResource(R.string.today_message_cancelled)
+    Message.OUTCOME_APPLIED -> stringResource(R.string.today_message_outcome)
+    Message.OUTCOME_FAILED -> stringResource(R.string.today_message_outcome_failed)
+}
+
+private fun PlanningReason.textRes(): Int = when (this) {
+    PlanningReason.NO_DURATION -> R.string.today_reason_no_duration
+    PlanningReason.NO_CAPACITY -> R.string.today_reason_no_capacity
+    PlanningReason.DUE_MISSED -> R.string.today_reason_due_missed
+    PlanningReason.PIN_NEEDS_REVIEW -> R.string.today_reason_pin_review
+    PlanningReason.PIN_OVERLAP -> R.string.today_reason_pin_overlap
+}
+
+private val errorMessages = setOf(
+    Message.PLAN_ALREADY_ACTIVE,
+    Message.NO_DRAFT,
+    Message.STALE,
+    Message.EXPIRED,
+    Message.INVALID,
+    Message.OUTCOME_FAILED,
+)

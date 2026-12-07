@@ -1,0 +1,81 @@
+package dev.neolevel.attention
+
+import android.content.Context
+import androidx.annotation.VisibleForTesting
+import androidx.room.Room
+import dev.neolevel.attention.data.AttentionDatabase
+import dev.neolevel.attention.data.AttentionDatabaseCallback
+import dev.neolevel.attention.data.MIGRATION_1_2
+import dev.neolevel.attention.data.RoomPlanRepository
+import dev.neolevel.attention.data.RoomTaskRepository
+import dev.neolevel.attention.domain.Clock
+import dev.neolevel.attention.domain.CreateTask
+import dev.neolevel.attention.domain.DeleteTask
+import dev.neolevel.attention.domain.IdGenerator
+import dev.neolevel.attention.domain.ObserveInbox
+import dev.neolevel.attention.domain.ObserveToday
+import dev.neolevel.attention.domain.TaskRepository
+import dev.neolevel.attention.domain.UpdateTask
+import dev.neolevel.attention.domain.UuidGenerator
+import dev.neolevel.attention.domain.model.Task
+import dev.neolevel.attention.domain.plan.AcceptPlanDraft
+import dev.neolevel.attention.domain.plan.CancelPlanDraft
+import dev.neolevel.attention.domain.plan.CreatePlanDraft
+import dev.neolevel.attention.domain.plan.ObservePlanDay
+import dev.neolevel.attention.domain.plan.PlanRepository
+import dev.neolevel.attention.domain.plan.UpdateDraftManualOrder
+import dev.neolevel.attention.domain.planning.DeterministicPlanner
+import java.time.LocalDate
+import java.time.ZoneId
+
+class AppContainer(
+    context: Context,
+) {
+    private val database: AttentionDatabase = Room.databaseBuilder(
+        context.applicationContext,
+        AttentionDatabase::class.java,
+        "attention.db",
+    ).addMigrations(MIGRATION_1_2)
+        .addCallback(AttentionDatabaseCallback)
+        .build()
+
+    private var testClock: Clock? = null
+    private val clock: Clock = object : Clock {
+        override fun now(): java.time.Instant = testClock?.now() ?: java.time.Instant.now()
+    }
+    private val taskRepository: TaskRepository = RoomTaskRepository(database.taskDao(), clock)
+    private val idGenerator: IdGenerator = UuidGenerator()
+    val zoneId: ZoneId = ZoneId.systemDefault()
+
+    val observeInbox = ObserveInbox(taskRepository)
+    val planRepository: PlanRepository = RoomPlanRepository(database)
+    private val planner = DeterministicPlanner()
+
+    val observePlanDay = ObservePlanDay(planRepository)
+    val createPlanDraft = CreatePlanDraft(planRepository, taskRepository, planner, clock, idGenerator, zoneId)
+    val updateDraftManualOrder = UpdateDraftManualOrder(planRepository, taskRepository, planner, clock)
+    val cancelPlanDraft = CancelPlanDraft(planRepository)
+    val acceptPlanDraft = AcceptPlanDraft(planRepository, taskRepository, clock, idGenerator)
+    val setPlanItemOutcome = dev.neolevel.attention.domain.plan.SetPlanItemOutcome(planRepository, taskRepository, clock)
+
+    suspend fun getTask(id: java.util.UUID) = taskRepository.getById(id)
+
+    suspend fun availableTasksForPlan(): List<Task> = taskRepository.getUncompleted()
+
+    val today: LocalDate get() = LocalDate.now(zoneId)
+    val observeToday = ObserveToday(taskRepository, clock, zoneId)
+    val createTask = CreateTask(taskRepository, clock, idGenerator)
+    val updateTask = UpdateTask(taskRepository, clock)
+    val deleteTask = DeleteTask(taskRepository)
+
+    @VisibleForTesting
+    fun clearAllTablesForTests() {
+        database.clearAllTables()
+        AttentionDatabaseCallback.onOpen(database.openHelper.writableDatabase)
+    }
+
+    @VisibleForTesting
+    fun overrideClockForTests(clock: Clock?) {
+        testClock = clock
+    }
+}

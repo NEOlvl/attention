@@ -1,0 +1,64 @@
+package dev.neolevel.attention.data
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PlanDao {
+    @Query("SELECT * FROM daily_plans WHERE date = :date")
+    fun observePlan(date: String): Flow<DailyPlanEntity?>
+
+    @Query("SELECT * FROM daily_plans WHERE date = :date")
+    suspend fun getPlan(date: String): DailyPlanEntity?
+
+    @Query("SELECT * FROM daily_plans WHERE id = :id")
+    suspend fun getPlanById(id: String): DailyPlanEntity?
+
+    @Query("SELECT * FROM plan_items WHERE planId = :planId ORDER BY startEpochMillis IS NULL, startEpochMillis, taskId")
+    fun observeItems(planId: String): Flow<List<PlanItemEntity>>
+
+    @Query("SELECT * FROM plan_items WHERE planId = :planId")
+    suspend fun getItems(planId: String): List<PlanItemEntity>
+
+    @Query("SELECT * FROM plan_items WHERE planId = :planId AND taskId = :taskId")
+    suspend fun getItem(planId: String, taskId: String): PlanItemEntity?
+
+    @Query("SELECT * FROM plan_revisions WHERE date = :date AND state = 'PENDING' ORDER BY createdAtEpochMillis DESC LIMIT 1")
+    fun observeDraft(date: String): Flow<PlanRevisionEntity?>
+
+    @Query("SELECT * FROM plan_revisions WHERE date = :date AND state = 'PENDING' ORDER BY createdAtEpochMillis DESC LIMIT 1")
+    suspend fun getDraft(date: String): PlanRevisionEntity?
+
+    @Query("SELECT * FROM plan_revisions WHERE id = :id")
+    suspend fun getRevision(id: String): PlanRevisionEntity?
+
+    @Query("SELECT * FROM daily_plans WHERE windowStartEpochMillis < :end AND windowEndEpochMillis > :start")
+    suspend fun getPlansOverlapping(start: Long, end: Long): List<DailyPlanEntity>
+
+    @Query("SELECT value FROM app_meta WHERE key = :key")
+    suspend fun getMeta(key: String): Long?
+
+    @Upsert
+    suspend fun upsertPlan(plan: DailyPlanEntity)
+
+    @Upsert
+    suspend fun upsertItems(items: List<PlanItemEntity>)
+
+    @Upsert
+    suspend fun upsertRevision(revision: PlanRevisionEntity)
+
+    @Query("DELETE FROM plan_revisions WHERE id = :id")
+    suspend fun deleteRevision(id: String)
+
+    @Query("DELETE FROM plan_revisions WHERE date = :date AND state = 'PENDING'")
+    suspend fun deletePendingForDate(date: String)
+
+    @Upsert
+    suspend fun upsertMeta(meta: AppMetaEntity)
+
+    @Transaction
+    suspend fun <T> inTransaction(block: suspend () -> T): T = block()
+}

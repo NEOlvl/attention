@@ -1,0 +1,37 @@
+.gradle/
+.tooling/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+**/generated/
+captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+.DS_Store
+
+.env
+.env.*
+**/.env
+**/.env.*
+*.jks
+*.keystore
+keystore.properties
+**/*keystore.properties
+
+.devin/config.local.json
+.devin/mcp_config.local.json
+AGENTS.local.md
+skills-list.json
+
+# Локальные рабочие файлы, не для репозитория
+.devin/
+AGENTS.md
+AGENT_START.md
+docs/
+skills-lock.json
+stage0-local.log
+Свой ИИ для компании — 8 слоёв внутри.md
