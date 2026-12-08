@@ -82,6 +82,8 @@ class RoomPlanRepository(
         expectedSettingsVersion: Long,
         expectedNow: Instant,
         currentTasks: Map<UUID, Task>,
+        updatedTasks: Map<UUID, Task>,
+        removedItemTaskIds: Set<UUID>,
     ): AcceptResult = database.withTransaction {
         val stored = dao.getRevision(revision.id.value.toString())?.toDomain()
             ?: return@withTransaction AcceptResult.Stale
@@ -112,9 +114,20 @@ class RoomPlanRepository(
 
         val validation = validateItems(items, plan, expectedNow, currentTasks)
         if (!validation) return@withTransaction AcceptResult.InvalidPlan
+        if (updatedTasks.keys.any { it !in currentTasks }) return@withTransaction AcceptResult.InvalidPlan
+        if (removedItemTaskIds.any { removedId -> items.any { it.taskId == removedId } }) {
+            return@withTransaction AcceptResult.InvalidPlan
+        }
 
         dao.upsertPlan(plan.toEntity())
+        removedItemTaskIds.forEach { taskId ->
+            dao.deleteItem(plan.id.value.toString(), taskId.toString())
+        }
         dao.upsertItems(items.map(PlanItem::toEntity))
+        if (updatedTasks.isNotEmpty()) {
+            updatedTasks.values.forEach { database.taskDao().upsert(it.toEntity()) }
+            database.taskDao().bumpInputVersion()
+        }
         dao.deletePendingForDate(plan.date.toString())
         dao.upsertRevision(stored.copy(state = RevisionState.ACCEPTED).toEntity())
         AcceptResult.Accepted
@@ -144,24 +157,29 @@ class RoomPlanRepository(
     ): Boolean {
         if (items.map { it.taskId }.toSet().size != items.size) return false
         if (items.any { it.planId != plan.id }) return false
+        if (items.any { it.outcome != PlanItemOutcome.DEFERRED && it.deferredToDate != null }) return false
         val lowerBound = maxOf(plan.windowStart, roundUpToMinute(now))
-        val blocks = items.filter { it.start != null || it.end != null }
-        if (blocks.any { it.start == null || it.end == null || !it.start.isBefore(it.end) }) return false
-        blocks.forEach { block ->
-            val start = requireNotNull(block.start)
-            val end = requireNotNull(block.end)
+        val timedItems = items.filter { it.start != null || it.end != null }
+        if (timedItems.any { it.start == null || it.end == null || !it.start.isBefore(it.end) }) return false
+        timedItems.forEach { item ->
+            val start = requireNotNull(item.start)
+            val end = requireNotNull(item.end)
             if (start.isBefore(plan.windowStart) || end.isAfter(plan.windowEnd)) return false
-            if (!block.pinned && start.isBefore(lowerBound)) return false
-            val task = currentTasks[block.taskId] ?: return false
-            if (task.completedAt != null) return false
+            val task = currentTasks[item.taskId] ?: return false
+            if (item.outcome == PlanItemOutcome.UNMARKED) {
+                if (!item.pinned && start.isBefore(lowerBound)) return false
+                if (task.completedAt != null) return false
+            }
         }
-        val sorted = blocks.sortedBy { it.start }
-        sorted.zipWithNext { first, second ->
+        val executableBlocks = timedItems
+            .filter { it.outcome == PlanItemOutcome.UNMARKED }
+            .sortedBy { it.start }
+        executableBlocks.zipWithNext { first, second ->
             if (requireNotNull(first.end).isAfter(requireNotNull(second.start))) return false
         }
         items.filter { it.start == null && it.end == null }.forEach { item ->
             val task = currentTasks[item.taskId] ?: return false
-            if (task.completedAt != null) return false
+            if (item.outcome == PlanItemOutcome.UNMARKED && task.completedAt != null) return false
         }
         return true
     }

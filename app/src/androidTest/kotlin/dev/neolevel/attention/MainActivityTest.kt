@@ -12,7 +12,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.neolevel.attention.domain.model.TaskInput
+import dev.neolevel.attention.domain.plan.AcceptResult
+import dev.neolevel.attention.domain.plan.PlanItemOutcome
 import java.util.concurrent.Executors
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 
@@ -20,17 +24,14 @@ class MainActivityTest {
     @get:Rule
     val composeTestRule = createEmptyComposeRule()
 
-    private fun launchApp() {
+    private fun launchApp(): MutableClock {
         val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
         val fixedNow = java.time.LocalDate.now()
             .atTime(10, 0)
             .atZone(java.time.ZoneId.systemDefault())
             .toInstant()
-        application.container.overrideClockForTests(
-            object : dev.neolevel.attention.domain.Clock {
-                override fun now(): java.time.Instant = fixedNow
-            },
-        )
+        val clock = MutableClock(fixedNow)
+        application.container.overrideClockForTests(clock)
         val executor = Executors.newSingleThreadExecutor()
         try {
             executor.submit {
@@ -40,6 +41,11 @@ class MainActivityTest {
             executor.shutdown()
         }
         ActivityScenario.launch(MainActivity::class.java)
+        return clock
+    }
+
+    private class MutableClock(var instant: java.time.Instant) : dev.neolevel.attention.domain.Clock {
+        override fun now(): java.time.Instant = instant
     }
 
     @Test
@@ -261,4 +267,68 @@ class MainActivityTest {
             composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty()
         }
     }
+
+    @Test
+    fun lateWakeAdaptationPreviewAcceptAndCancelPreserveOutcome() {
+        val clock = launchApp()
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val today = container.today
+        val zone = container.zoneId
+        val suffix = System.currentTimeMillis()
+        val terminalTitle = "Готово $suffix"
+        val activeTitle = "Активное $suffix"
+        clock.instant = today.atTime(8, 0).atZone(zone).toInstant()
+        runBlocking {
+            val terminal = container.createTask(TaskInput(title = terminalTitle, durationMinutes = 30))
+            val active = container.createTask(TaskInput(title = activeTitle, durationMinutes = 30))
+            val initial = container.createPlanDraft(today, setOf(terminal.id, active.id), emptyMap())
+            if (container.acceptPlanDraft(initial.id) != AcceptResult.Accepted) {
+                error("initial plan was not accepted")
+            }
+            val plan = container.planRepository.getPlan(today) ?: error("plan missing")
+            container.setPlanItemOutcome(plan.id, terminal.id, PlanItemOutcome.COMPLETED, null)
+        }
+        clock.instant = today.atTime(10, 15).atZone(zone).toInstant()
+
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("late_wakeup").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Предпросмотр пересборки дня").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(activeTitle, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Сдвинутые блоки").assertExists()
+        if (composeTestRule.onAllNodesWithText(terminalTitle, substring = true).fetchSemanticsNodes().isNotEmpty()) {
+            error("completed task must not be rebuilt in adaptation draft")
+        }
+        composeTestRule.onNodeWithText("Принять").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(activeTitle, substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                composeTestRule.onAllNodesWithText(terminalTitle, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("manual_reschedule").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Предпросмотр пересборки дня").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeTestRule.onAllNodesWithText(terminalTitle, substring = true).fetchSemanticsNodes().isNotEmpty()) {
+            error("completed task must stay out of manual reschedule draft")
+        }
+        composeTestRule.onNodeWithText("Отменить").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Черновик отменён").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(activeTitle, substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                composeTestRule.onAllNodesWithText(terminalTitle, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
 }

@@ -7,6 +7,7 @@ import dev.neolevel.attention.domain.plan.PlanDayState
 import dev.neolevel.attention.domain.plan.PlanException
 import dev.neolevel.attention.domain.plan.PlanRevision
 import dev.neolevel.attention.domain.plan.RevisionId
+import dev.neolevel.attention.domain.plan.RevisionTrigger
 import dev.neolevel.attention.ui.today.TodayUiState.Message
 import dev.neolevel.attention.ui.today.TodayViewModel
 import java.time.Instant
@@ -81,6 +82,33 @@ class TodayViewModelTest {
     }
 
     @Test
+    fun `late wakeup action delegates trigger`() = runTest {
+        var received: RevisionTrigger? = null
+        val viewModel = viewModel(onCreateAdaptation = { _, trigger ->
+            received = trigger
+            revision()
+        })
+
+        viewModel.createAdaptationDraft(RevisionTrigger.LATE_WAKEUP)
+        advanceUntilIdle()
+
+        assertEquals(RevisionTrigger.LATE_WAKEUP, received)
+        assertNull(viewModel.state.value.message)
+    }
+
+    @Test
+    fun `adaptation failure shows dedicated message`() = runTest {
+        val viewModel = viewModel(onCreateAdaptation = { _, _ ->
+            throw PlanException(PlanException.Code.WINDOW_EXPIRED)
+        })
+
+        viewModel.createAdaptationDraft(RevisionTrigger.MANUAL_RESCHEDULE)
+        advanceUntilIdle()
+
+        assertEquals(Message.WINDOW_EXPIRED, viewModel.state.value.message)
+    }
+
+    @Test
     fun `accept success refreshes tasks and shows accepted`() = runTest {
         var loads = 0
         dayFlow.value = PlanDayState(plan = null, items = emptyList(), draft = revision())
@@ -108,6 +136,18 @@ class TodayViewModelTest {
         advanceUntilIdle()
 
         assertEquals(Message.STALE, viewModel.state.value.message)
+    }
+
+    @Test
+    fun `accept write failure shows write failure message`() = runTest {
+        dayFlow.value = PlanDayState(plan = null, items = emptyList(), draft = revision())
+        val viewModel = viewModel(onAccept = { throw RuntimeException("write failed") })
+        advanceUntilIdle()
+
+        viewModel.acceptDraft()
+        advanceUntilIdle()
+
+        assertEquals(Message.WRITE_FAILED, viewModel.state.value.message)
     }
 
     @Test
@@ -234,6 +274,9 @@ class TodayViewModelTest {
         onCreate: suspend (LocalDate, Set<UUID>, Map<UUID, Int>) -> PlanRevision = { _, _, _ ->
             throw PlanException(PlanException.Code.NO_ACTIVE_DRAFT)
         },
+        onCreateAdaptation: suspend (LocalDate, dev.neolevel.attention.domain.plan.RevisionTrigger) -> PlanRevision = { _, _ ->
+            throw PlanException(PlanException.Code.NO_ACTIVE_DRAFT)
+        },
         onAccept: suspend (RevisionId) -> AcceptResult = { AcceptResult.Stale },
         onCancel: suspend (RevisionId) -> Unit = {},
         onUpdateOrder: suspend (LocalDate, dev.neolevel.attention.domain.plan.DraftEdits) -> PlanRevision = { _, _ ->
@@ -246,6 +289,7 @@ class TodayViewModelTest {
         date = date,
         observePlanDay = { dayFlow },
         createPlanDraft = onCreate,
+        createAdaptationDraft = onCreateAdaptation,
         updateDraftEdits = onUpdateOrder,
         cancelPlanDraft = onCancel,
         acceptPlanDraft = onAccept,

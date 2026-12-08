@@ -48,8 +48,10 @@ import dev.neolevel.attention.AppContainer
 import dev.neolevel.attention.R
 import dev.neolevel.attention.domain.model.Task
 import dev.neolevel.attention.domain.plan.PlanDayState
+import dev.neolevel.attention.domain.plan.PlanItem
 import dev.neolevel.attention.domain.plan.PlanItemOutcome
 import dev.neolevel.attention.domain.plan.PlanRevision
+import dev.neolevel.attention.domain.plan.RevisionTrigger
 import dev.neolevel.attention.domain.planning.PlanningReason
 import dev.neolevel.attention.domain.planning.PlanningResult
 import dev.neolevel.attention.ui.today.TodayUiState.Message
@@ -73,6 +75,9 @@ fun TodayRoute(
                     observePlanDay = { container.observePlanDay(it) },
                     createPlanDraft = { d, selected, order ->
                         container.createPlanDraft(d, selected, order)
+                    },
+                    createAdaptationDraft = { d, trigger ->
+                        container.createAdaptationDraft(d, trigger)
                     },
                     updateDraftEdits = { d, edits ->
                         container.updateDraftEdits(d, edits)
@@ -137,6 +142,7 @@ fun TodayRoute(
             when {
                 day?.draft != null -> DraftContent(
                     draft = day.draft,
+                    currentItems = day.items,
                     tasks = state.tasksById,
                     zoneId = container.zoneId,
                     onMoveUp = viewModel::moveUp,
@@ -154,6 +160,8 @@ fun TodayRoute(
                     zoneId = container.zoneId,
                     planDate = day.plan.date,
                     onOutcome = viewModel::setOutcome,
+                    onLateWakeup = { viewModel.createAdaptationDraft(RevisionTrigger.LATE_WAKEUP) },
+                    onManualReschedule = { viewModel.createAdaptationDraft(RevisionTrigger.MANUAL_RESCHEDULE) },
                 )
                 else -> SelectionContent(
                     tasks = state.availableTasks,
@@ -215,6 +223,7 @@ private fun SelectionContent(
 @Composable
 private fun DraftContent(
     draft: PlanRevision,
+    currentItems: List<PlanItem>,
     tasks: Map<UUID, Task>,
     zoneId: ZoneId,
     onMoveUp: (UUID) -> Unit,
@@ -227,7 +236,58 @@ private fun DraftContent(
     onRestore: (UUID) -> Unit,
 ) {
     var timeEditTarget by remember { mutableStateOf<UUID?>(null) }
-    Text(stringResource(R.string.today_preview_title), style = MaterialTheme.typography.titleLarge)
+    val isAdaptation = draft.trigger != RevisionTrigger.INITIAL
+    Text(
+        text = stringResource(
+            if (isAdaptation) R.string.today_adaptation_preview_title else R.string.today_preview_title,
+        ),
+        style = MaterialTheme.typography.titleLarge,
+    )
+    if (isAdaptation) {
+        val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+        val time = draft.createdAt.atZone(zoneId).format(timeFormatter)
+        Text(
+            text = stringResource(
+                if (draft.trigger == RevisionTrigger.LATE_WAKEUP) {
+                    R.string.today_late_wakeup_explanation
+                } else {
+                    R.string.today_manual_reschedule_explanation
+                },
+                time,
+                draft.result.reserveMinutes,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        fun formatRange(start: java.time.Instant, end: java.time.Instant): String =
+            start.atZone(zoneId).format(timeFormatter) + "–" + end.atZone(zoneId).format(timeFormatter)
+        val shifted = draft.result.blocks.mapNotNull { block ->
+            val previous = currentItems.firstOrNull { it.taskId == block.taskId }
+            val previousStart = previous?.start
+            val previousEnd = previous?.end
+            if (previousStart != null && previousEnd != null &&
+                (previousStart != block.start || previousEnd != block.end)
+            ) {
+                Triple(block.taskId, formatRange(previousStart, previousEnd), formatRange(block.start, block.end))
+            } else {
+                null
+            }
+        }
+        if (shifted.isNotEmpty()) {
+            Text(stringResource(R.string.today_shifted_title), style = MaterialTheme.typography.titleSmall)
+            shifted.forEach { (taskId, before, after) ->
+                Text(
+                    text = stringResource(
+                        R.string.today_shifted_item,
+                        tasks[taskId]?.title ?: stringResource(R.string.today_task_unavailable),
+                        before,
+                        after,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
     PlanResultContent(
         result = draft.result,
         tasks = tasks,
@@ -336,8 +396,28 @@ private fun PlanContent(
     zoneId: ZoneId,
     planDate: LocalDate,
     onOutcome: (UUID, PlanItemOutcome, LocalDate?) -> Unit,
+    onLateWakeup: () -> Unit,
+    onManualReschedule: () -> Unit,
 ) {
     Text(stringResource(R.string.today_plan_title), style = MaterialTheme.typography.titleLarge)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = onLateWakeup,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("late_wakeup"),
+        ) {
+            Text(stringResource(R.string.today_late_wakeup))
+        }
+        OutlinedButton(
+            onClick = onManualReschedule,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("manual_reschedule"),
+        ) {
+            Text(stringResource(R.string.today_manual_reschedule))
+        }
+    }
     val formatter = DateTimeFormatter.ofPattern("HH:mm")
     var pendingDefer by remember { mutableStateOf<UUID?>(null) }
     val (executable, history) = day.items.partition { it.outcome == PlanItemOutcome.UNMARKED }
@@ -645,6 +725,19 @@ private fun PlanResultContent(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            items(result.proposedToMove, key = { "move_${it.taskId}" }) { placement ->
+                val title = tasks[placement.taskId]?.title
+                    ?: stringResource(R.string.today_task_unavailable)
+                Text(
+                    text = stringResource(
+                        R.string.today_move_proposed_item,
+                        title,
+                        stringResource(placement.reason.textRes()),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (result.conflicts.isNotEmpty()) {
             item {
@@ -690,6 +783,9 @@ private fun Message.asText(): String = when (this) {
     Message.OUTCOME_APPLIED -> stringResource(R.string.today_message_outcome)
     Message.OUTCOME_FAILED -> stringResource(R.string.today_message_outcome_failed)
     Message.CONFLICTS -> stringResource(R.string.today_message_conflicts)
+    Message.WRITE_FAILED -> stringResource(R.string.today_message_write_failed)
+    Message.NO_ACTIVE_PLAN -> stringResource(R.string.today_message_no_active_plan)
+    Message.WINDOW_EXPIRED -> stringResource(R.string.today_message_window_expired)
 }
 
 private fun PlanningReason.textRes(): Int = when (this) {
@@ -708,4 +804,7 @@ private val errorMessages = setOf(
     Message.INVALID,
     Message.OUTCOME_FAILED,
     Message.CONFLICTS,
+    Message.WRITE_FAILED,
+    Message.NO_ACTIVE_PLAN,
+    Message.WINDOW_EXPIRED,
 )

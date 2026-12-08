@@ -21,6 +21,8 @@ enum class PlanItemOutcome {
 
 enum class RevisionTrigger {
     INITIAL,
+    LATE_WAKEUP,
+    MANUAL_RESCHEDULE,
 }
 
 enum class RevisionState {

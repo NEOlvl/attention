@@ -25,6 +25,8 @@ class PlanException(val code: Code) : IllegalStateException() {
         PLAN_ALREADY_ACTIVE,
         WINDOW_INVALID,
         NO_ACTIVE_DRAFT,
+        NO_ACTIVE_PLAN,
+        WINDOW_EXPIRED,
         STALE,
         ITEM_NOT_FOUND,
         INVALID_TRANSITION,
@@ -109,6 +111,77 @@ class CreatePlanDraft(
             result = result,
             state = RevisionState.PENDING,
             createdAt = now,
+        )
+        if (!planRepository.saveDraft(revision)) throw PlanException(PlanException.Code.STALE)
+        return revision
+    }
+}
+
+class CreateAdaptationDraft(
+    private val planRepository: PlanRepository,
+    private val taskRepository: TaskRepository,
+    private val planner: DeterministicPlanner,
+    private val clock: Clock,
+    private val idGenerator: IdGenerator,
+) {
+    suspend operator fun invoke(date: LocalDate, trigger: RevisionTrigger): PlanRevision {
+        if (trigger != RevisionTrigger.LATE_WAKEUP && trigger != RevisionTrigger.MANUAL_RESCHEDULE) {
+            throw PlanException(PlanException.Code.INVALID_TRANSITION)
+        }
+        val now = clock.now()
+        val plan = planRepository.getPlan(date) ?: throw PlanException(PlanException.Code.NO_ACTIVE_PLAN)
+        if (!now.isBefore(plan.windowEnd)) throw PlanException(PlanException.Code.WINDOW_EXPIRED)
+        val activeItems = planRepository.getItems(plan.id)
+            .filter { it.outcome == PlanItemOutcome.UNMARKED }
+        if (activeItems.isEmpty()) throw PlanException(PlanException.Code.NO_TASKS_SELECTED)
+        val tasks = activeItems.map { item ->
+            taskRepository.getById(item.taskId) ?: throw PlanException(PlanException.Code.ITEM_NOT_FOUND)
+        }.filter { !it.isCompleted }
+        if (tasks.isEmpty()) throw PlanException(PlanException.Code.NO_TASKS_SELECTED)
+        val tasksById = tasks.associateBy { it.id }
+        val pins = activeItems.mapNotNull { item ->
+            val start = item.start ?: return@mapNotNull null
+            if (!item.pinned) return@mapNotNull null
+            item.taskId to start
+        }.toMap()
+        val fixedBlocks = activeItems.mapNotNull { item ->
+            val task = tasksById[item.taskId] ?: return@mapNotNull null
+            val start = item.start ?: return@mapNotNull null
+            val end = item.end ?: return@mapNotNull null
+            if (!item.pinned) return@mapNotNull null
+            FixedBlock(task.id, start, end)
+        }
+        val manualOrder = activeItems.mapNotNull { item ->
+            item.manualPosition?.let { position -> item.taskId to position }
+        }.toMap()
+        val result = planner.plan(
+            PlanningSnapshot(
+                now = now,
+                window = PlanningWindow(
+                    date = date,
+                    start = plan.windowStart.atZone(plan.zoneId).toLocalTime(),
+                    end = plan.windowEnd.atZone(plan.zoneId).toLocalTime(),
+                    zoneId = plan.zoneId,
+                ),
+                tasks = tasks.map { PlanningTask(it, manualOrder[it.id]) },
+                fixedBlocks = fixedBlocks,
+            ),
+        )
+        val revision = PlanRevision(
+            id = RevisionId(idGenerator.newId()),
+            planId = plan.id,
+            date = date,
+            zoneId = plan.zoneId,
+            windowStart = plan.windowStart,
+            windowEnd = plan.windowEnd,
+            trigger = trigger,
+            basePlanVersion = plan.version,
+            inputVersion = planRepository.inputVersion(),
+            settingsVersion = planRepository.settingsVersion(),
+            result = result,
+            state = RevisionState.PENDING,
+            createdAt = now,
+            edits = DraftEdits(manualOrder = manualOrder, pins = pins),
         )
         if (!planRepository.saveDraft(revision)) throw PlanException(PlanException.Code.STALE)
         return revision
@@ -233,12 +306,51 @@ class AcceptPlanDraft(
         if (revision.state == RevisionState.ACCEPTED) return AcceptResult.AlreadyAccepted
         if (revision.state != RevisionState.PENDING) return AcceptResult.Stale
         if (revision.result.conflicts.isNotEmpty()) return AcceptResult.UnresolvedConflicts
+        if (planRepository.inputVersion() != revision.inputVersion ||
+            planRepository.settingsVersion() != revision.settingsVersion
+        ) {
+            return AcceptResult.Stale
+        }
         val now = clock.now()
+        val isAdaptation = revision.trigger == RevisionTrigger.LATE_WAKEUP ||
+            revision.trigger == RevisionTrigger.MANUAL_RESCHEDULE
+        val existingItems = if (isAdaptation) {
+            val planId = revision.planId ?: return AcceptResult.Stale
+            planRepository.getItems(planId)
+        } else {
+            emptyList()
+        }
+        val terminalItems = existingItems.filter { it.outcome != PlanItemOutcome.UNMARKED }
+        val existingUnmarked = existingItems
+            .filter { it.outcome == PlanItemOutcome.UNMARKED }
+            .associateBy { it.taskId }
+        if (isAdaptation) {
+            val expectedInputIds = existingUnmarked.keys - revision.edits.removedTaskIds
+            if (revision.result.allTaskIds() != expectedInputIds) return AcceptResult.InvalidPlan
+        }
         val plan = revision.toPlan()
-        val items = revision.toItems(plan.id)
-        val currentTasks = (revision.result.allTaskIds() + items.map { it.taskId })
+        val items = revision.toItems(plan.id, terminalItems, existingUnmarked)
+        val neededTaskIds = revision.result.allTaskIds() +
+            items.map { it.taskId } +
+            existingUnmarked.keys +
+            revision.edits.removedTaskIds
+        val currentTasks = neededTaskIds
             .mapNotNull { taskRepository.getById(it) }
             .associateBy { it.id }
+        if (currentTasks.size != neededTaskIds.size) return AcceptResult.InvalidPlan
+        val updatedTasks = if (isAdaptation) {
+            revision.result.proposedToMove.associate { placement ->
+                val task = currentTasks[placement.taskId] ?: return AcceptResult.InvalidPlan
+                placement.taskId to task.copy(scheduledDate = null, updatedAt = now)
+            }
+        } else {
+            emptyMap()
+        }
+        val removedItemTaskIds = if (isAdaptation) {
+            revision.edits.removedTaskIds.intersect(existingUnmarked.keys)
+        } else {
+            emptySet()
+        }
         return planRepository.acceptDraft(
             revision = revision,
             plan = plan,
@@ -247,6 +359,8 @@ class AcceptPlanDraft(
             expectedSettingsVersion = revision.settingsVersion,
             expectedNow = now,
             currentTasks = currentTasks,
+            updatedTasks = updatedTasks,
+            removedItemTaskIds = removedItemTaskIds,
         )
     }
 
@@ -260,15 +374,21 @@ class AcceptPlanDraft(
         createdAt = clock.now(),
     )
 
-    private fun PlanRevision.toItems(planId: PlanId): List<PlanItem> = buildList {
+    private fun PlanRevision.toItems(
+        planId: PlanId,
+        terminalItems: List<PlanItem>,
+        existingUnmarked: Map<UUID, PlanItem>,
+    ): List<PlanItem> = buildList {
+        addAll(terminalItems)
         result.blocks.forEach { block ->
+            val previous = existingUnmarked[block.taskId]
             add(
                 PlanItem(
                     planId = planId,
                     taskId = block.taskId,
                     start = block.start,
                     end = block.end,
-                    manualPosition = null,
+                    manualPosition = edits.manualOrder[block.taskId] ?: previous?.manualPosition,
                     pinned = block.pinned,
                     outcome = PlanItemOutcome.UNMARKED,
                     deferredToDate = null,
@@ -276,15 +396,31 @@ class AcceptPlanDraft(
             )
         }
         result.withoutTime.forEach { placement ->
+            val previous = existingUnmarked[placement.taskId]
             add(
                 PlanItem(
                     planId = planId,
                     taskId = placement.taskId,
                     start = null,
                     end = null,
-                    manualPosition = null,
+                    manualPosition = edits.manualOrder[placement.taskId] ?: previous?.manualPosition,
                     pinned = false,
                     outcome = PlanItemOutcome.UNMARKED,
+                    deferredToDate = null,
+                ),
+            )
+        }
+        result.proposedToMove.forEach { placement ->
+            val previous = existingUnmarked[placement.taskId] ?: return@forEach
+            add(
+                PlanItem(
+                    planId = planId,
+                    taskId = placement.taskId,
+                    start = previous.start,
+                    end = previous.end,
+                    manualPosition = previous.manualPosition,
+                    pinned = previous.pinned,
+                    outcome = PlanItemOutcome.DEFERRED,
                     deferredToDate = null,
                 ),
             )

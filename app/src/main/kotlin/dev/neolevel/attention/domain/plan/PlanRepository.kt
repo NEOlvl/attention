@@ -28,6 +28,8 @@ interface PlanRepository {
         expectedSettingsVersion: Long,
         expectedNow: Instant,
         currentTasks: Map<java.util.UUID, Task>,
+        updatedTasks: Map<java.util.UUID, Task> = emptyMap(),
+        removedItemTaskIds: Set<java.util.UUID> = emptySet(),
     ): AcceptResult
 
     suspend fun applyOutcome(

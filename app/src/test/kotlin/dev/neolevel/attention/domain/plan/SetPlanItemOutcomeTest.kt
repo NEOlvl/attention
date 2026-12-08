@@ -276,6 +276,8 @@ class SetPlanItemOutcomeTest {
             expectedSettingsVersion: Long,
             expectedNow: Instant,
             currentTasks: Map<UUID, Task>,
+            updatedTasks: Map<UUID, Task>,
+            removedItemTaskIds: Set<UUID>,
         ): AcceptResult = AcceptResult.Stale
 
         override suspend fun applyOutcome(

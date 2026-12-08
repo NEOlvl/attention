@@ -1,6 +1,7 @@
 package dev.neolevel.attention
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,7 +20,9 @@ import dev.neolevel.attention.domain.plan.PlanRevision
 import dev.neolevel.attention.domain.plan.RevisionId
 import dev.neolevel.attention.domain.plan.RevisionState
 import dev.neolevel.attention.domain.plan.RevisionTrigger
+import dev.neolevel.attention.domain.planning.DeterministicPlanner
 import dev.neolevel.attention.domain.planning.PlanningBlock
+import dev.neolevel.attention.domain.planning.PlanningReason
 import dev.neolevel.attention.domain.planning.PlanningResult
 import java.time.Instant
 import java.time.LocalDate
@@ -239,14 +242,123 @@ class PlanRepositoryTest {
         assertTrue(!mismatched)
     }
 
-    private suspend fun saveTask(title: String): Task {
-        val task = Task(
+    @Test
+    fun acceptWriteFailureRollsBackPlanAndRevision() = runTest {
+        val ghost = Task(
             id = UUID.randomUUID(),
-            title = title,
+            title = "Ghost",
             description = "",
             durationMinutes = 60,
             dueAt = null,
             scheduledDate = null,
+            priority = Priority.MEDIUM,
+            createdAt = now,
+            updatedAt = now,
+            completedAt = null,
+        )
+        val revision = revision(ghost)
+        plans.saveDraft(revision)
+        val plan = plan(revision)
+        var failed = false
+
+        try {
+            plans.acceptDraft(
+                revision = revision,
+                plan = plan,
+                items = items(revision, plan.id, ghost),
+                expectedInputVersion = revision.inputVersion,
+                expectedSettingsVersion = revision.settingsVersion,
+                expectedNow = now,
+                currentTasks = mapOf(ghost.id to ghost),
+            )
+        } catch (_: SQLiteConstraintException) {
+            failed = true
+        }
+
+        assertTrue(failed)
+        assertNull(plans.getPlan(date))
+        assertTrue(plans.getItems(plan.id).isEmpty())
+        assertEquals(RevisionState.PENDING, plans.getRevision(revision.id)?.state)
+    }
+
+    @Test
+    fun adaptationAcceptPreservesOutcomeAndMovesOverflowAtomically() = runTest {
+        val mutableClock = MutableClock(now)
+        val planner = DeterministicPlanner()
+        val ids = object : dev.neolevel.attention.domain.IdGenerator {
+            override fun newId(): UUID = UUID.randomUUID()
+        }
+        val largeSaved = saveTask("Large", duration = 600)
+        tasks.save(largeSaved.copy(scheduledDate = date, updatedAt = now))
+        val small = saveTask("Small", duration = 60)
+        val terminal = saveTask("Done", duration = 30)
+        val large = tasks.getById(largeSaved.id)
+        requireNotNull(large)
+
+        val createPlan = dev.neolevel.attention.domain.plan.CreatePlanDraft(
+            plans,
+            tasks,
+            planner,
+            mutableClock,
+            ids,
+            zone,
+        )
+        val accept = dev.neolevel.attention.domain.plan.AcceptPlanDraft(plans, tasks, mutableClock, ids)
+        val initial = createPlan(date, setOf(large.id, small.id, terminal.id))
+        assertEquals(AcceptResult.Accepted, accept(initial.id))
+        val plan = plans.getPlan(date)
+        requireNotNull(plan)
+        dev.neolevel.attention.domain.plan.SetPlanItemOutcome(plans, tasks, mutableClock)(
+            plan.id,
+            terminal.id,
+            PlanItemOutcome.COMPLETED,
+        )
+        val terminalBefore = plans.getItems(plan.id).first { it.taskId == terminal.id }
+
+        mutableClock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val createAdaptation = dev.neolevel.attention.domain.plan.CreateAdaptationDraft(
+            plans,
+            tasks,
+            planner,
+            mutableClock,
+            ids,
+        )
+        val adaptation = createAdaptation(date, RevisionTrigger.LATE_WAKEUP)
+        assertEquals(
+            PlanningReason.NO_CAPACITY,
+            adaptation.result.proposedToMove.first { it.taskId == large.id }.reason,
+        )
+        assertNull(adaptation.result.blocks.firstOrNull { it.taskId == terminal.id })
+        val versionBeforeAccept = plans.inputVersion()
+
+        assertEquals(AcceptResult.Accepted, accept(adaptation.id))
+        val itemsAfter = plans.getItems(plan.id).associateBy { it.taskId }
+        assertEquals(3, itemsAfter.size)
+        assertEquals(PlanItemOutcome.COMPLETED, itemsAfter[terminal.id]?.outcome)
+        assertEquals(terminalBefore.start, itemsAfter[terminal.id]?.start)
+        assertEquals(PlanItemOutcome.DEFERRED, itemsAfter[large.id]?.outcome)
+        assertNull(itemsAfter[large.id]?.deferredToDate)
+        assertNull(tasks.getById(large.id)?.scheduledDate)
+        assertEquals(PlanItemOutcome.UNMARKED, itemsAfter[small.id]?.outcome)
+        assertTrue(plans.inputVersion() > versionBeforeAccept)
+
+        val versionAfterAccept = plans.inputVersion()
+        assertEquals(AcceptResult.AlreadyAccepted, accept(adaptation.id))
+        assertEquals(versionAfterAccept, plans.inputVersion())
+    }
+
+    private suspend fun saveTask(
+        title: String,
+        duration: Int = 60,
+        scheduledDate: LocalDate? = null,
+    ): Task {
+        val task = Task(
+            id = UUID.randomUUID(),
+            title = title,
+            description = "",
+            durationMinutes = duration,
+            dueAt = null,
+            scheduledDate = scheduledDate,
             priority = Priority.MEDIUM,
             createdAt = now,
             updatedAt = now,
@@ -314,4 +426,9 @@ class PlanRepositoryTest {
             deferredToDate = null,
         )
     }
+
+    private class MutableClock(var now: Instant) : dev.neolevel.attention.domain.Clock {
+        override fun now(): Instant = now
+    }
+
 }

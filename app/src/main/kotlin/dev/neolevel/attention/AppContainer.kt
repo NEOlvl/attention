@@ -20,6 +20,7 @@ import dev.neolevel.attention.domain.UuidGenerator
 import dev.neolevel.attention.domain.model.Task
 import dev.neolevel.attention.domain.plan.AcceptPlanDraft
 import dev.neolevel.attention.domain.plan.CancelPlanDraft
+import dev.neolevel.attention.domain.plan.CreateAdaptationDraft
 import dev.neolevel.attention.domain.plan.CreatePlanDraft
 import dev.neolevel.attention.domain.plan.ObservePlanDay
 import dev.neolevel.attention.domain.plan.PlanRepository
@@ -52,6 +53,7 @@ class AppContainer(
 
     val observePlanDay = ObservePlanDay(planRepository)
     val createPlanDraft = CreatePlanDraft(planRepository, taskRepository, planner, clock, idGenerator, zoneId)
+    val createAdaptationDraft = CreateAdaptationDraft(planRepository, taskRepository, planner, clock, idGenerator)
     val updateDraftEdits = dev.neolevel.attention.domain.plan.UpdateDraftEdits(planRepository, taskRepository, planner, clock)
     val cancelPlanDraft = CancelPlanDraft(planRepository)
     val acceptPlanDraft = AcceptPlanDraft(planRepository, taskRepository, clock, idGenerator)

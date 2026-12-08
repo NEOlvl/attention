@@ -36,7 +36,14 @@
     <string name="today_no_tasks">Нет доступных незавершённых задач.</string>
     <string name="today_create_plan">Составить план</string>
     <string name="today_preview_title">Предпросмотр плана</string>
+    <string name="today_adaptation_preview_title">Предпросмотр пересборки дня</string>
     <string name="today_plan_title">План на сегодня</string>
+    <string name="today_late_wakeup">Я только проснулся</string>
+    <string name="today_manual_reschedule">Пересобрать оставшийся день</string>
+    <string name="today_late_wakeup_explanation">Пересчёт от %1$s: неотмеченные блоки сдвигаются, а выполненные, пропущенные и перенесённые сохраняются. Резерв: %2$d мин.</string>
+    <string name="today_manual_reschedule_explanation">Пересчёт оставшегося дня от %1$s: изменяются только неотмеченные элементы. Резерв: %2$d мин.</string>
+    <string name="today_shifted_title">Сдвинутые блоки</string>
+    <string name="today_shifted_item">%1$s: было %2$s, стало %3$s</string>
     <string name="today_task_unavailable">Задача завершена или удалена</string>
     <string name="today_accept">Принять</string>
     <string name="today_cancel">Отменить</string>
@@ -44,6 +51,7 @@
     <string name="today_without_time_short">Без времени</string>
     <string name="today_without_time">Без времени: %1$d</string>
     <string name="today_move_proposed">Предложено перенести: %1$d</string>
+    <string name="today_move_proposed_item">%1$s — %2$s. По умолчанию вернётся во входящие без даты.</string>
     <string name="today_reason_no_duration">Нет длительности</string>
     <string name="today_reason_no_capacity">Нет места</string>
     <string name="today_reason_due_missed">После срока</string>
@@ -85,4 +93,7 @@
     <string name="today_time_error">Введите время в формате ЧЧ:ММ внутри окна дня</string>
     <string name="today_time_apply">Применить</string>
     <string name="today_message_conflicts">Есть конфликты закреплений. Открепите или измените время.</string>
+    <string name="today_message_no_active_plan">Сначала составьте план на сегодня</string>
+    <string name="today_message_window_expired">Окно дня закончилось. Пересборка недоступна; перенос выполняется вручную.</string>
+    <string name="today_message_write_failed">Не удалось сохранить изменения. Активный план не изменён.</string>
 </resources>

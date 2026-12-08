@@ -47,6 +47,9 @@ interface PlanDao {
     @Upsert
     suspend fun upsertItems(items: List<PlanItemEntity>)
 
+    @Query("DELETE FROM plan_items WHERE planId = :planId AND taskId = :taskId")
+    suspend fun deleteItem(planId: String, taskId: String)
+
     @Upsert
     suspend fun upsertRevision(revision: PlanRevisionEntity)
 

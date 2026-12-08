@@ -11,8 +11,10 @@ import dev.neolevel.attention.domain.plan.PlanId
 import dev.neolevel.attention.domain.plan.PlanItemOutcome
 import dev.neolevel.attention.domain.plan.PlanRevision
 import dev.neolevel.attention.domain.plan.RevisionId
+import dev.neolevel.attention.domain.plan.RevisionTrigger
 import java.time.LocalDate
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,6 +46,9 @@ data class TodayUiState(
         OUTCOME_APPLIED,
         OUTCOME_FAILED,
         CONFLICTS,
+        WRITE_FAILED,
+        NO_ACTIVE_PLAN,
+        WINDOW_EXPIRED,
     }
 }
 
@@ -51,6 +56,7 @@ class TodayViewModel(
     private val date: LocalDate,
     private val observePlanDay: (LocalDate) -> Flow<PlanDayState>,
     private val createPlanDraft: suspend (LocalDate, Set<UUID>, Map<UUID, Int>) -> PlanRevision,
+    private val createAdaptationDraft: suspend (LocalDate, RevisionTrigger) -> PlanRevision,
     private val updateDraftEdits: suspend (LocalDate, DraftEdits) -> PlanRevision,
     private val cancelPlanDraft: suspend (RevisionId) -> Unit,
     private val acceptPlanDraft: suspend (RevisionId) -> AcceptResult,
@@ -125,10 +131,24 @@ class TodayViewModel(
             try {
                 createPlanDraft(date, selected, _state.value.manualOrder)
                 refreshAvailable()
-            } catch (_: IllegalStateException) {
-                _state.update { it.copy(message = TodayUiState.Message.INVALID) }
             } catch (e: PlanException) {
                 _state.update { it.copy(message = e.code.toMessage()) }
+            } catch (_: IllegalStateException) {
+                _state.update { it.copy(message = TodayUiState.Message.INVALID) }
+            }
+        }
+    }
+
+    fun createAdaptationDraft(trigger: RevisionTrigger) {
+        _state.update { it.copy(message = null) }
+        viewModelScope.launch {
+            try {
+                createAdaptationDraft(date, trigger)
+                refreshAvailable()
+            } catch (e: PlanException) {
+                _state.update { it.copy(message = e.code.toMessage()) }
+            } catch (_: IllegalStateException) {
+                _state.update { it.copy(message = TodayUiState.Message.INVALID) }
             }
         }
     }
@@ -214,16 +234,22 @@ class TodayViewModel(
             return
         }
         viewModelScope.launch {
-            val message = when (acceptPlanDraft(revision.id)) {
-                AcceptResult.Accepted -> TodayUiState.Message.ACCEPTED
-                AcceptResult.AlreadyAccepted -> TodayUiState.Message.ALREADY_ACCEPTED
-                AcceptResult.Stale -> TodayUiState.Message.STALE
-                AcceptResult.Expired -> TodayUiState.Message.EXPIRED
-                AcceptResult.InvalidPlan -> TodayUiState.Message.INVALID
-                AcceptResult.UnresolvedConflicts -> TodayUiState.Message.CONFLICTS
+            try {
+                val message = when (acceptPlanDraft(revision.id)) {
+                    AcceptResult.Accepted -> TodayUiState.Message.ACCEPTED
+                    AcceptResult.AlreadyAccepted -> TodayUiState.Message.ALREADY_ACCEPTED
+                    AcceptResult.Stale -> TodayUiState.Message.STALE
+                    AcceptResult.Expired -> TodayUiState.Message.EXPIRED
+                    AcceptResult.InvalidPlan -> TodayUiState.Message.INVALID
+                    AcceptResult.UnresolvedConflicts -> TodayUiState.Message.CONFLICTS
+                }
+                _state.update { it.copy(message = message) }
+                refreshAvailable()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: RuntimeException) {
+                _state.update { it.copy(message = TodayUiState.Message.WRITE_FAILED) }
             }
-            _state.update { it.copy(message = message) }
-            refreshAvailable()
         }
     }
 
@@ -248,6 +274,8 @@ private fun PlanException.Code.toMessage(): TodayUiState.Message = when (this) {
     PlanException.Code.PLAN_ALREADY_ACTIVE -> TodayUiState.Message.PLAN_ALREADY_ACTIVE
     PlanException.Code.WINDOW_INVALID -> TodayUiState.Message.INVALID
     PlanException.Code.NO_ACTIVE_DRAFT -> TodayUiState.Message.NO_DRAFT
+    PlanException.Code.NO_ACTIVE_PLAN -> TodayUiState.Message.NO_ACTIVE_PLAN
+    PlanException.Code.WINDOW_EXPIRED -> TodayUiState.Message.WINDOW_EXPIRED
     PlanException.Code.STALE -> TodayUiState.Message.STALE
     PlanException.Code.ITEM_NOT_FOUND -> TodayUiState.Message.OUTCOME_FAILED
     PlanException.Code.INVALID_TRANSITION -> TodayUiState.Message.OUTCOME_FAILED

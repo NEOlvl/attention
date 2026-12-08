@@ -37,7 +37,7 @@ class PlanUseCasesTest {
 
     @org.junit.Before
     fun setUp() {
-        planRepository = FakePlanRepository(tasks)
+        planRepository = FakePlanRepository(tasks) { currentInputVersion++ }
         taskRepository = FakeTaskRepository(tasks) { currentInputVersion++ }
         planRepository.setInputVersionProvider { currentInputVersion }
     }
@@ -133,7 +133,7 @@ class PlanUseCasesTest {
     fun `draft survives repository recreation`() = runTest {
         val task = addTask("Task")
         val revision = createDraft(selected = setOf(task.id))
-        val recreated = FakePlanRepository(tasks)
+        val recreated = FakePlanRepository(tasks) { }
         recreated.restore(planRepository.snapshot())
 
         assertEquals(revision.id, recreated.getDraft(date)?.id)
@@ -246,8 +246,223 @@ class PlanUseCasesTest {
         assertTrue(block.pinned)
     }
 
+    @Test
+    fun `late wakeup rebuilds unmarked items and preserves terminal outcomes`() = runTest {
+        val completed = addTask("Completed", duration = 30)
+        val skipped = addTask("Skipped", duration = 30)
+        val deferred = addTask("Deferred", duration = 30)
+        val active = addTask("Active", duration = 60)
+        val initial = createDraft(selected = setOf(completed.id, skipped.id, deferred.id, active.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        val originalItems = planRepository.getItems(plan.id).associateBy { it.taskId }
+        val setOutcome = SetPlanItemOutcome(planRepository, taskRepository, clock)
+        setOutcome(plan.id, completed.id, PlanItemOutcome.COMPLETED)
+        setOutcome(plan.id, skipped.id, PlanItemOutcome.SKIPPED)
+        setOutcome(plan.id, deferred.id, PlanItemOutcome.DEFERRED, date.plusDays(1))
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.LATE_WAKEUP)
+
+        assertEquals(RevisionTrigger.LATE_WAKEUP, adaptation.trigger)
+        assertEquals(plan.id, adaptation.planId)
+        assertEquals(plan.version, adaptation.basePlanVersion)
+        assertNull(adaptation.result.blockFor(completed.id))
+        assertNull(adaptation.result.blockFor(skipped.id))
+        assertNull(adaptation.result.blockFor(deferred.id))
+        val rebuilt = adaptation.result.blockFor(active.id)
+        requireNotNull(rebuilt)
+        assertEquals(clock.now, rebuilt.start)
+
+        assertEquals(AcceptResult.Accepted, acceptDraft(adaptation.id))
+        val items = planRepository.getItems(plan.id).associateBy { it.taskId }
+        assertEquals(PlanItemOutcome.COMPLETED, items[completed.id]?.outcome)
+        assertEquals(PlanItemOutcome.SKIPPED, items[skipped.id]?.outcome)
+        assertEquals(PlanItemOutcome.DEFERRED, items[deferred.id]?.outcome)
+        assertEquals(originalItems[completed.id]?.start, items[completed.id]?.start)
+        assertEquals(originalItems[skipped.id]?.start, items[skipped.id]?.start)
+        assertEquals(date.plusDays(1), items[deferred.id]?.deferredToDate)
+        assertEquals(PlanItemOutcome.UNMARKED, items[active.id]?.outcome)
+        assertEquals(rebuilt.start, items[active.id]?.start)
+        assertNull(tasks[active.id]?.completedAt)
+        assertEquals(4, items.size)
+    }
+
+    @Test
+    fun `manual reschedule cancel leaves active plan unchanged`() = runTest {
+        val active = addTask("Active", duration = 60)
+        val initial = createDraft(selected = setOf(active.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        val planBefore = planRepository.getPlan(date)
+        val itemsBefore = planRepository.getItems(plan.id)
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE)
+        cancelDraft(adaptation.id)
+
+        assertEquals(planBefore, planRepository.getPlan(date))
+        assertEquals(itemsBefore, planRepository.getItems(plan.id))
+        assertNull(planRepository.getDraft(date))
+    }
+
+    @Test
+    fun `accepted adaptation defers task without capacity and clears scheduled date atomically`() = runTest {
+        val large = addTask("Too large", duration = 600)
+        val small = addTask("Small", duration = 60)
+        tasks[large.id] = tasks.getValue(large.id).copy(scheduledDate = date)
+        val initial = createDraft(selected = setOf(large.id, small.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        val inputVersionBefore = currentInputVersion
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE)
+        assertEquals(PlanningReason.NO_CAPACITY, adaptation.result.proposedToMove.firstOrNull { it.taskId == large.id }?.reason)
+
+        assertEquals(AcceptResult.Accepted, acceptDraft(adaptation.id))
+        val items = planRepository.getItems(plan.id).associateBy { it.taskId }
+        assertEquals(PlanItemOutcome.DEFERRED, items[large.id]?.outcome)
+        assertNull(items[large.id]?.deferredToDate)
+        assertNull(tasks[large.id]?.scheduledDate)
+        assertEquals(PlanItemOutcome.UNMARKED, items[small.id]?.outcome)
+        assertTrue(currentInputVersion > inputVersionBefore)
+    }
+
+    @Test
+    fun `adaptation accept is stale after outcome changes and does not rewrite plan`() = runTest {
+        val active = addTask("Active", duration = 60)
+        val initial = createDraft(selected = setOf(active.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.LATE_WAKEUP)
+        val itemsBefore = planRepository.getItems(plan.id)
+        val versionBefore = planRepository.getPlan(date)?.version
+
+        SetPlanItemOutcome(planRepository, taskRepository, clock)(
+            plan.id,
+            active.id,
+            PlanItemOutcome.SKIPPED,
+        )
+        val result = acceptDraft(adaptation.id)
+
+        assertEquals(AcceptResult.Stale, result)
+        assertEquals(versionBefore, planRepository.getPlan(date)?.version)
+        assertEquals(itemsBefore.map { it.copy(outcome = PlanItemOutcome.SKIPPED) }, planRepository.getItems(plan.id))
+    }
+
+    @Test
+    fun `adaptation accept removes only explicitly removed task without deleting task`() = runTest {
+        val removed = addTask("Removed", duration = 30)
+        val kept = addTask("Kept", duration = 30)
+        val initial = createDraft(selected = setOf(removed.id, kept.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE)
+        val edited = updateEdits(
+            date,
+            adaptation.edits.copy(removedTaskIds = setOf(removed.id)),
+        )
+        assertEquals(AcceptResult.Accepted, acceptDraft(edited.id))
+
+        val items = planRepository.getItems(plan.id)
+        assertEquals(listOf(kept.id), items.map { it.taskId })
+        assertTrue(tasks.containsKey(removed.id))
+        assertNull(tasks[removed.id]?.completedAt)
+    }
+
+    @Test
+    fun `adaptation accept is invalid when proposed block moves into past`() = runTest {
+        val active = addTask("Active", duration = 60)
+        val initial = createDraft(selected = setOf(active.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        val original = planRepository.getItems(plan.id).single()
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.LATE_WAKEUP)
+        clock.now = Instant.parse("2026-12-07T07:16:00Z")
+
+        assertEquals(AcceptResult.InvalidPlan, acceptDraft(adaptation.id))
+        assertEquals(1L, planRepository.getPlan(date)?.version)
+        assertEquals(listOf(original), planRepository.getItems(plan.id))
+    }
+
+    @Test
+    fun `adaptation keeps accepted pin when draft recalculated`() = runTest {
+        val task = addTask("Pinned", duration = 60)
+        val pinStart = Instant.parse("2026-12-07T07:30:00Z")
+        val initial = createDraft(selected = setOf(task.id))
+        updateEdits(date, DraftEdits(pins = mapOf(task.id to pinStart)))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE)
+        assertEquals(pinStart, adaptation.edits.pins[task.id])
+
+        val recalculated = updateEdits(date, adaptation.edits)
+        val block = recalculated.result.blockFor(task.id)
+        requireNotNull(block)
+        assertTrue(block.pinned)
+        assertEquals(pinStart, block.start)
+    }
+
+    @Test
+    fun `adaptation before window starts from window start`() = runTest {
+        val active = addTask("Active", duration = 60)
+        val initial = createDraft(selected = setOf(active.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+
+        clock.now = Instant.parse("2026-12-07T04:00:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE)
+
+        assertEquals(Instant.parse("2026-12-07T05:00:00Z"), adaptation.result.blockFor(active.id)?.start)
+    }
+
+    @Test
+    fun `adaptation keeps urgent task ahead of ordinary task`() = runTest {
+        val ordinary = addTask("Ordinary", priority = Priority.MEDIUM, duration = 60)
+        val urgent = addTask("Urgent", priority = Priority.HIGH, duration = 60)
+        tasks[urgent.id] = tasks.getValue(urgent.id).copy(
+            dueAt = Instant.parse("2026-12-07T10:00:00Z"),
+        )
+        val initial = createDraft(selected = setOf(ordinary.id, urgent.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.LATE_WAKEUP)
+
+        assertEquals(urgent.id, adaptation.result.blocks.first().taskId)
+        assertEquals(Instant.parse("2026-12-07T07:15:00Z"), adaptation.result.blocks.first().start)
+    }
+
+    @Test
+    fun `adaptation requires active plan and open window`() = runTest {
+        val noPlan = runCatching { createAdaptation(RevisionTrigger.LATE_WAKEUP) }
+        assertEquals(PlanException.Code.NO_ACTIVE_PLAN, (noPlan.exceptionOrNull() as? PlanException)?.code)
+
+        val active = addTask("Active", duration = 60)
+        val initial = createDraft(selected = setOf(active.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        clock.now = Instant.parse("2026-12-07T19:00:00Z")
+        val expired = runCatching { createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE) }
+        assertEquals(PlanException.Code.WINDOW_EXPIRED, (expired.exceptionOrNull() as? PlanException)?.code)
+    }
+
     private suspend fun createDraft(selected: Set<UUID>): PlanRevision =
         CreatePlanDraft(planRepository, taskRepository, planner, clock, ids, zone)(date, selected)
+
+    private suspend fun createAdaptation(trigger: RevisionTrigger): PlanRevision =
+        CreateAdaptationDraft(planRepository, taskRepository, planner, clock, ids)(date, trigger)
 
     private suspend fun updateOrder(date: LocalDate, order: Map<UUID, Int>): PlanRevision =
         UpdateDraftEdits(planRepository, taskRepository, planner, clock)(date, DraftEdits(manualOrder = order))
@@ -315,6 +530,7 @@ class PlanUseCasesTest {
 
     private class FakePlanRepository(
         private val tasks: MutableMap<UUID, Task>,
+        private val onInputVersionChanged: () -> Unit,
     ) : PlanRepository {
         private var inputVersion = 0L
         private var settingsVersion = 0L
@@ -370,6 +586,8 @@ class PlanUseCasesTest {
             expectedSettingsVersion: Long,
             expectedNow: Instant,
             currentTasks: Map<UUID, Task>,
+            updatedTasks: Map<UUID, Task>,
+            removedItemTaskIds: Set<UUID>,
         ): AcceptResult {
             val stored = revisions[revision.id] ?: return AcceptResult.Stale
             if (stored.state == RevisionState.ACCEPTED) return AcceptResult.AlreadyAccepted
@@ -381,26 +599,47 @@ class PlanUseCasesTest {
             if (plan.version != stored.basePlanVersion + 1) return AcceptResult.Stale
             if (!plan.windowStart.isBefore(plan.windowEnd)) return AcceptResult.InvalidPlan
             if (!expectedNow.isBefore(plan.windowEnd)) return AcceptResult.Expired
+            if (updatedTasks.keys.any { it !in currentTasks }) return AcceptResult.InvalidPlan
+            if (removedItemTaskIds.any { removedId -> items.any { it.taskId == removedId } }) {
+                return AcceptResult.InvalidPlan
+            }
             val lower = maxOf(plan.windowStart, expectedNow)
-            val blocks = items.filter { it.start != null }
-            if (blocks.any { it.start == null || it.end == null || !it.start.isBefore(it.end) }) {
+            val timedItems = items.filter { it.start != null || it.end != null }
+            if (timedItems.any { it.start == null || it.end == null || !it.start.isBefore(it.end) }) {
                 return AcceptResult.InvalidPlan
             }
-            if (blocks.any { !it.pinned && requireNotNull(it.start).isBefore(lower) }) {
+            if (timedItems.any {
+                    requireNotNull(it.start).isBefore(plan.windowStart) ||
+                        requireNotNull(it.end).isAfter(plan.windowEnd)
+                }
+            ) {
                 return AcceptResult.InvalidPlan
             }
-            if (blocks.any { requireNotNull(it.start).isBefore(plan.windowStart) ||
-                    requireNotNull(it.end).isAfter(plan.windowEnd) }) {
+            val executableBlocks = timedItems.filter { it.outcome == PlanItemOutcome.UNMARKED }
+            if (executableBlocks.any { !it.pinned && requireNotNull(it.start).isBefore(lower) }) {
                 return AcceptResult.InvalidPlan
             }
-            val sorted = blocks.sortedBy { it.start }
+            if (executableBlocks.any { currentTasks[it.taskId]?.completedAt != null }) {
+                return AcceptResult.InvalidPlan
+            }
+            val sorted = executableBlocks.sortedBy { it.start }
             sorted.zipWithNext { a, b ->
                 if (requireNotNull(a.end).isAfter(requireNotNull(b.start))) return AcceptResult.InvalidPlan
             }
-            if (items.any { currentTasks[it.taskId]?.completedAt != null }) return AcceptResult.InvalidPlan
+            if (items.any {
+                    it.outcome == PlanItemOutcome.UNMARKED && currentTasks[it.taskId]?.completedAt != null
+                }
+            ) {
+                return AcceptResult.InvalidPlan
+            }
             this.plan = plan
             this.items.clear()
             this.items += items
+            removedItemTaskIds.forEach { removedId ->
+                this.items.removeAll { it.planId == plan.id && it.taskId == removedId }
+            }
+            updatedTasks.forEach { (id, task) -> tasks[id] = task }
+            if (updatedTasks.isNotEmpty()) onInputVersionChanged()
             revisions[revision.id] = stored.copy(state = RevisionState.ACCEPTED)
             draftId = null
             return AcceptResult.Accepted
@@ -417,6 +656,7 @@ class PlanUseCasesTest {
             if (index < 0 || items[index].outcome != expectedOutcome) return false
             items[index] = updatedItem
             tasks[taskId] = updatedTask
+            onInputVersionChanged()
             return true
         }
 
