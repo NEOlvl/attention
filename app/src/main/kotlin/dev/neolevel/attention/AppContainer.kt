@@ -64,6 +64,8 @@ class AppContainer(
     suspend fun availableTasksForPlan(): List<Task> = taskRepository.getUncompleted()
 
     val today: LocalDate get() = LocalDate.now(zoneId)
+
+    fun now(): java.time.Instant = clock.now()
     val observeToday = ObserveToday(taskRepository, clock, zoneId)
     val createTask = CreateTask(taskRepository, clock, idGenerator)
     val updateTask = UpdateTask(taskRepository, clock)

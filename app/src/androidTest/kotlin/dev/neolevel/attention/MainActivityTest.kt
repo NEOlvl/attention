@@ -54,7 +54,7 @@ class MainActivityTest {
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("Сегодня").fetchSemanticsNodes().isNotEmpty()
         }
-        composeTestRule.onNodeWithTag("open_inbox").performClick()
+        composeTestRule.onNodeWithTag("nav_inbox").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithContentDescription("Добавить задачу").fetchSemanticsNodes().isNotEmpty()
         }
@@ -70,7 +70,7 @@ class MainActivityTest {
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("Сегодня").fetchSemanticsNodes().isNotEmpty()
         }
-        composeTestRule.onNodeWithTag("open_inbox").performClick()
+        composeTestRule.onNodeWithTag("nav_inbox").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithContentDescription("Добавить задачу").fetchSemanticsNodes().isNotEmpty()
         }
@@ -108,7 +108,7 @@ class MainActivityTest {
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("Сегодня").fetchSemanticsNodes().isNotEmpty()
         }
-        composeTestRule.onNodeWithTag("open_inbox").performClick()
+        composeTestRule.onNodeWithTag("nav_inbox").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithContentDescription("Добавить задачу").fetchSemanticsNodes().isNotEmpty()
         }
@@ -120,7 +120,7 @@ class MainActivityTest {
             composeTestRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeTestRule.onNodeWithTag("open_today").performClick()
+        composeTestRule.onNodeWithTag("nav_plan").performClick()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
         }
@@ -143,12 +143,12 @@ class MainActivityTest {
         }
         composeTestRule.onNodeWithText("Пропущено").assertExists()
 
-        composeTestRule.onNodeWithTag("open_inbox").performClick()
+        composeTestRule.onNodeWithTag("nav_inbox").performClick()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeTestRule.onNodeWithTag("open_today").performClick()
+        composeTestRule.onNodeWithTag("nav_plan").performClick()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("Снять отметку").fetchSemanticsNodes().isNotEmpty()
         }
@@ -162,7 +162,7 @@ class MainActivityTest {
             composeTestRule.onAllNodesWithText("Снять отметку").fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeTestRule.onNodeWithTag("open_inbox").performClick()
+        composeTestRule.onNodeWithTag("nav_inbox").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithContentDescription("Добавить задачу").fetchSemanticsNodes().isNotEmpty()
         }
@@ -178,7 +178,7 @@ class MainActivityTest {
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("Сегодня").fetchSemanticsNodes().isNotEmpty()
         }
-        composeTestRule.onNodeWithTag("open_inbox").performClick()
+        composeTestRule.onNodeWithTag("nav_inbox").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithContentDescription("Добавить задачу").fetchSemanticsNodes().isNotEmpty()
         }
@@ -190,7 +190,7 @@ class MainActivityTest {
             composeTestRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeTestRule.onNodeWithTag("open_today").performClick()
+        composeTestRule.onNodeWithTag("nav_plan").performClick()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("Составить план").fetchSemanticsNodes().isNotEmpty()
         }
@@ -220,7 +220,7 @@ class MainActivityTest {
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("Сегодня").fetchSemanticsNodes().isNotEmpty()
         }
-        composeTestRule.onNodeWithTag("open_inbox").performClick()
+        composeTestRule.onNodeWithTag("nav_inbox").performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithContentDescription("Добавить задачу").fetchSemanticsNodes().isNotEmpty()
         }
@@ -232,7 +232,7 @@ class MainActivityTest {
             composeTestRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
         }
 
-        composeTestRule.onNodeWithTag("open_today").performClick()
+        composeTestRule.onNodeWithTag("nav_plan").performClick()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
         }
@@ -291,6 +291,7 @@ class MainActivityTest {
         }
         clock.instant = today.atTime(10, 15).atZone(zone).toInstant()
 
+        composeTestRule.onNodeWithTag("nav_plan").performClick()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty()
         }

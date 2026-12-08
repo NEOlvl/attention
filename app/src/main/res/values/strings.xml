@@ -96,4 +96,16 @@
     <string name="today_message_no_active_plan">Сначала составьте план на сегодня</string>
     <string name="today_message_window_expired">Окно дня закончилось. Пересборка недоступна; перенос выполняется вручную.</string>
     <string name="today_message_write_failed">Не удалось сохранить изменения. Активный план не изменён.</string>
+    <string name="nav_today">Сегодня</string>
+    <string name="nav_tasks">Задачи</string>
+    <string name="nav_plan">План</string>
+    <string name="nav_results">Итоги</string>
+    <string name="dashboard_no_plan">План на сегодня ещё не составлен. Можно спокойно выбрать дела и собрать его.</string>
+    <string name="dashboard_open_plan">Перейти к плану</string>
+    <string name="dashboard_draft_pending">Есть предпросмотр плана, который ждёт решения.</string>
+    <string name="dashboard_next_block">Ближайший блок</string>
+    <string name="dashboard_next_block_value">%1$s–%2$s · %3$s</string>
+    <string name="dashboard_unmarked_count">Осталось отметить блоков: %1$d</string>
+    <string name="dashboard_all_marked">Все блоки отмечены. День можно спокойно завершать.</string>
+    <string name="results_empty">Итогов пока нет. Здесь можно будет посмотреть результат выбранного дня.</string>
 </resources>

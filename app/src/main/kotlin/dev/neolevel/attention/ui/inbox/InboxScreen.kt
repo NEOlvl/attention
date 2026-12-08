@@ -59,68 +59,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-private sealed interface Screen {
-    data object Today : Screen
-    data object Inbox : Screen
-    data class Editor(val taskId: UUID?) : Screen
-}
-
-@Composable
-fun AttentionApp(
-    container: dev.neolevel.attention.AppContainer,
-    modifier: Modifier = Modifier,
-) {
-    var screenName by rememberSaveable { mutableStateOf("today") }
-    var editorTaskId by rememberSaveable { mutableStateOf<String?>(null) }
-    val screen: Screen = when (screenName) {
-        "editor" -> Screen.Editor(editorTaskId?.let(UUID::fromString))
-        "inbox" -> Screen.Inbox
-        else -> Screen.Today
-    }
-    val navigate: (Screen) -> Unit = { next ->
-        when (next) {
-            Screen.Today -> screenName = "today"
-            Screen.Inbox -> screenName = "inbox"
-            is Screen.Editor -> {
-                editorTaskId = next.taskId?.toString()
-                screenName = "editor"
-            }
-        }
-    }
-    var restorationChecked by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!restorationChecked) {
-            restorationChecked = true
-            if (screenName == "editor") {
-                screenName = "inbox"
-            }
-        }
-    }
-
-    when (val current = screen) {
-        Screen.Today -> dev.neolevel.attention.ui.today.TodayRoute(
-            container = container,
-            onOpenInbox = { navigate(Screen.Inbox) },
-        )
-        Screen.Inbox -> InboxRoute(
-            container = container,
-            onOpenInbox = { navigate(Screen.Today) },
-            onAdd = { navigate(Screen.Editor(null)) },
-            onEdit = { navigate(Screen.Editor(it)) },
-        )
-        is Screen.Editor -> TaskEditorRoute(
-            container = container,
-            taskId = current.taskId,
-            onClose = { navigate(Screen.Inbox) },
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InboxRoute(
+fun InboxRoute(
     container: dev.neolevel.attention.AppContainer,
-    onOpenInbox: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (UUID) -> Unit,
 ) {
@@ -133,19 +75,13 @@ private fun InboxRoute(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.inbox_title)) },
-                actions = {
-                    TextButton(
-                        onClick = onOpenInbox,
-                        modifier = Modifier.testTag("open_today"),
-                    ) {
-                        Text(stringResource(R.string.today_title))
-                    }
-                },
             )
         },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onAdd,
+                containerColor = dev.neolevel.attention.ui.theme.LocalAttentionExtras.current.focusAccent,
+                contentColor = dev.neolevel.attention.ui.theme.LocalAttentionExtras.current.onFocusAccent,
                 modifier = Modifier.testTag("add_task_fab"),
             ) {
                 Icon(Icons.Default.Add, contentDescription = stringResource(R.string.task_add))
@@ -258,7 +194,7 @@ private fun buildTaskDetails(task: Task, zoneId: ZoneId): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TaskEditorRoute(
+fun TaskEditorRoute(
     container: dev.neolevel.attention.AppContainer,
     taskId: UUID?,
     onClose: () -> Unit,
