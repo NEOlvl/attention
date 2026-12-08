@@ -124,7 +124,11 @@ class CreateAdaptationDraft(
     private val clock: Clock,
     private val idGenerator: IdGenerator,
 ) {
-    suspend operator fun invoke(date: LocalDate, trigger: RevisionTrigger): PlanRevision {
+    suspend operator fun invoke(
+        date: LocalDate,
+        trigger: RevisionTrigger,
+        additionalTaskIds: Set<UUID> = emptySet(),
+    ): PlanRevision {
         if (trigger != RevisionTrigger.LATE_WAKEUP && trigger != RevisionTrigger.MANUAL_RESCHEDULE) {
             throw PlanException(PlanException.Code.INVALID_TRANSITION)
         }
@@ -137,8 +141,12 @@ class CreateAdaptationDraft(
         val tasks = activeItems.map { item ->
             taskRepository.getById(item.taskId) ?: throw PlanException(PlanException.Code.ITEM_NOT_FOUND)
         }.filter { !it.isCompleted }
-        if (tasks.isEmpty()) throw PlanException(PlanException.Code.NO_TASKS_SELECTED)
-        val tasksById = tasks.associateBy { it.id }
+        val additional = (additionalTaskIds - activeItems.map { it.taskId }.toSet())
+            .map { taskRepository.getById(it) ?: throw PlanException(PlanException.Code.ITEM_NOT_FOUND) }
+            .filter { !it.isCompleted }
+        val allTasks = tasks + additional
+        if (allTasks.isEmpty()) throw PlanException(PlanException.Code.NO_TASKS_SELECTED)
+        val tasksById = allTasks.associateBy { it.id }
         val pins = activeItems.mapNotNull { item ->
             val start = item.start ?: return@mapNotNull null
             if (!item.pinned) return@mapNotNull null
@@ -163,7 +171,7 @@ class CreateAdaptationDraft(
                     end = plan.windowEnd.atZone(plan.zoneId).toLocalTime(),
                     zoneId = plan.zoneId,
                 ),
-                tasks = tasks.map { PlanningTask(it, manualOrder[it.id]) },
+                tasks = allTasks.map { PlanningTask(it, manualOrder[it.id]) },
                 fixedBlocks = fixedBlocks,
             ),
         )

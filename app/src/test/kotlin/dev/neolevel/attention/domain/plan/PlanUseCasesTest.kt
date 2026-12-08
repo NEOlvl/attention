@@ -458,11 +458,62 @@ class PlanUseCasesTest {
         assertEquals(PlanException.Code.WINDOW_EXPIRED, (expired.exceptionOrNull() as? PlanException)?.code)
     }
 
+    @Test
+    fun `adaptation can include explicitly selected new inbox task`() = runTest {
+        val existing = addTask("Existing", duration = 60)
+        val initial = createDraft(selected = setOf(existing.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val fresh = addTask("Fresh", duration = 30)
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE, additional = setOf(fresh.id))
+
+        assertTrue(adaptation.result.blocks.any { it.taskId == fresh.id })
+        assertTrue(adaptation.result.blocks.any { it.taskId == existing.id })
+    }
+
+    @Test
+    fun `adaptation rejects selection of missing task`() = runTest {
+        val existing = addTask("Existing", duration = 60)
+        val initial = createDraft(selected = setOf(existing.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val missing = UUID.randomUUID()
+        val result = runCatching {
+            createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE, additional = setOf(missing))
+        }
+        assertEquals(PlanException.Code.ITEM_NOT_FOUND, (result.exceptionOrNull() as? PlanException)?.code)
+    }
+
+    @Test
+    fun `cancelled adaptation with selected new task keeps plan and inbox unchanged`() = runTest {
+        val existing = addTask("Existing", duration = 60)
+        val initial = createDraft(selected = setOf(existing.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val fresh = addTask("Fresh", duration = 30)
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE, additional = setOf(fresh.id))
+        cancelDraft(adaptation.id)
+
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        assertEquals(1, planRepository.getItems(plan.id).size)
+        val freshAfter = taskRepository.getById(fresh.id)
+        requireNotNull(freshAfter)
+        assertNull(freshAfter.scheduledDate)
+        assertNull(freshAfter.completedAt)
+    }
+
     private suspend fun createDraft(selected: Set<UUID>): PlanRevision =
         CreatePlanDraft(planRepository, taskRepository, planner, clock, ids, zone)(date, selected)
 
-    private suspend fun createAdaptation(trigger: RevisionTrigger): PlanRevision =
-        CreateAdaptationDraft(planRepository, taskRepository, planner, clock, ids)(date, trigger)
+    private suspend fun createAdaptation(
+        trigger: RevisionTrigger,
+        additional: Set<UUID> = emptySet(),
+    ): PlanRevision =
+        CreateAdaptationDraft(planRepository, taskRepository, planner, clock, ids)(date, trigger, additional)
 
     private suspend fun updateOrder(date: LocalDate, order: Map<UUID, Int>): PlanRevision =
         UpdateDraftEdits(planRepository, taskRepository, planner, clock)(date, DraftEdits(manualOrder = order))
