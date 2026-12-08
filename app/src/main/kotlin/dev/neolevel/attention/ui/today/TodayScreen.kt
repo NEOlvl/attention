@@ -3,6 +3,7 @@ package dev.neolevel.attention.ui.today
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
@@ -56,6 +59,9 @@ import dev.neolevel.attention.domain.plan.PlanRevision
 import dev.neolevel.attention.domain.plan.RevisionTrigger
 import dev.neolevel.attention.domain.planning.PlanningReason
 import dev.neolevel.attention.domain.planning.PlanningResult
+import dev.neolevel.attention.ui.theme.AppCard
+import dev.neolevel.attention.ui.theme.PrimaryPillButton
+import dev.neolevel.attention.ui.theme.SecondaryPillButton
 import dev.neolevel.attention.ui.today.TodayUiState.Message
 import java.time.LocalDate
 import java.time.ZoneId
@@ -77,8 +83,8 @@ fun TodayRoute(
                     createPlanDraft = { d, selected, order ->
                         container.createPlanDraft(d, selected, order)
                     },
-                    createAdaptationDraft = { d, trigger ->
-                        container.createAdaptationDraft(d, trigger)
+                    createAdaptationDraft = { d, trigger, additional ->
+                        container.createAdaptationDraft(d, trigger, additional)
                     },
                     updateDraftEdits = { d, edits ->
                         container.updateDraftEdits(d, edits)
@@ -150,11 +156,19 @@ fun TodayRoute(
                 day?.plan != null -> PlanContent(
                     day = day,
                     tasks = state.tasksById,
+                    additionalTasks = state.availableTasks.filter { task ->
+                        day.items.none { it.taskId == task.id }
+                    },
+                    selectingAdditionalTasks = state.selectingAdditionalTasks,
+                    selectedAdditionalTaskIds = state.selectedAdditionalTaskIds,
                     zoneId = container.zoneId,
                     planDate = day.plan.date,
                     onOutcome = viewModel::setOutcome,
                     onLateWakeup = { viewModel.createAdaptationDraft(RevisionTrigger.LATE_WAKEUP) },
-                    onManualReschedule = { viewModel.createAdaptationDraft(RevisionTrigger.MANUAL_RESCHEDULE) },
+                    onBeginManualReschedule = viewModel::beginManualRescheduleSelection,
+                    onToggleAdditionalTask = viewModel::toggleAdditionalTaskSelection,
+                    onConfirmManualReschedule = viewModel::confirmManualReschedule,
+                    onCancelAdditionalSelection = viewModel::cancelAdditionalTaskSelection,
                 )
                 else -> SelectionContent(
                     tasks = state.availableTasks,
@@ -383,33 +397,127 @@ private fun PinTimeDialog(
 }
 
 @Composable
-private fun PlanContent(
+private fun ColumnScope.AdditionalTaskSelectionContent(
+    tasks: List<Task>,
+    selected: Set<UUID>,
+    onToggle: (UUID) -> Unit,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.today_additional_title),
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.semantics { heading() },
+    )
+    Text(
+        text = stringResource(R.string.today_additional_message),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    AppCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+    ) {
+        if (tasks.isEmpty()) {
+            Text(
+                text = stringResource(R.string.today_additional_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(tasks, key = { it.id }) { task ->
+                    val checked = task.id in selected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(
+                                value = checked,
+                                role = Role.Checkbox,
+                                onValueChange = { onToggle(task.id) },
+                            )
+                            .testTag("additional_${task.id}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = null,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(task.title, style = MaterialTheme.typography.titleMedium)
+                            val details = task.selectionDetails()
+                            if (details.isNotEmpty()) {
+                                Text(details, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    PrimaryPillButton(
+        text = stringResource(R.string.today_reschedule_confirm),
+        onClick = onConfirm,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("confirm_manual_reschedule"),
+    )
+    SecondaryPillButton(
+        text = stringResource(R.string.today_additional_back),
+        onClick = onCancel,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("cancel_additional_selection"),
+    )
+}
+
+@Composable
+private fun ColumnScope.PlanContent(
     day: PlanDayState,
     tasks: Map<UUID, Task>,
+    additionalTasks: List<Task>,
+    selectingAdditionalTasks: Boolean,
+    selectedAdditionalTaskIds: Set<UUID>,
     zoneId: ZoneId,
     planDate: LocalDate,
     onOutcome: (UUID, PlanItemOutcome, LocalDate?) -> Unit,
     onLateWakeup: () -> Unit,
-    onManualReschedule: () -> Unit,
+    onBeginManualReschedule: () -> Unit,
+    onToggleAdditionalTask: (UUID) -> Unit,
+    onConfirmManualReschedule: () -> Unit,
+    onCancelAdditionalSelection: () -> Unit,
 ) {
+    if (selectingAdditionalTasks) {
+        AdditionalTaskSelectionContent(
+            tasks = additionalTasks,
+            selected = selectedAdditionalTaskIds,
+            onToggle = onToggleAdditionalTask,
+            onConfirm = onConfirmManualReschedule,
+            onCancel = onCancelAdditionalSelection,
+        )
+        return
+    }
     Text(stringResource(R.string.today_plan_title), style = MaterialTheme.typography.titleLarge)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(
+        SecondaryPillButton(
+            text = stringResource(R.string.today_late_wakeup),
             onClick = onLateWakeup,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("late_wakeup"),
-        ) {
-            Text(stringResource(R.string.today_late_wakeup))
-        }
-        OutlinedButton(
-            onClick = onManualReschedule,
+        )
+        SecondaryPillButton(
+            text = stringResource(R.string.today_manual_reschedule),
+            onClick = onBeginManualReschedule,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("manual_reschedule"),
-        ) {
-            Text(stringResource(R.string.today_manual_reschedule))
-        }
+        )
     }
     val formatter = DateTimeFormatter.ofPattern("HH:mm")
     var pendingDefer by remember { mutableStateOf<UUID?>(null) }
@@ -621,7 +729,9 @@ private fun PlanResultContent(
 ) {
     val formatter = DateTimeFormatter.ofPattern("HH:mm")
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("plan_result_list"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (result.blocks.isEmpty()) {

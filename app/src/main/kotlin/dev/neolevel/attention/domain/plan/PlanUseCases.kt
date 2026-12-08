@@ -190,6 +190,7 @@ class CreateAdaptationDraft(
             state = RevisionState.PENDING,
             createdAt = now,
             edits = DraftEdits(manualOrder = manualOrder, pins = pins),
+            additionalTaskIds = additional.map { it.id }.toSet(),
         )
         if (!planRepository.saveDraft(revision)) throw PlanException(PlanException.Code.STALE)
         return revision
@@ -333,7 +334,7 @@ class AcceptPlanDraft(
             .filter { it.outcome == PlanItemOutcome.UNMARKED }
             .associateBy { it.taskId }
         if (isAdaptation) {
-            val expectedInputIds = existingUnmarked.keys - revision.edits.removedTaskIds
+            val expectedInputIds = (existingUnmarked.keys + revision.additionalTaskIds) - revision.edits.removedTaskIds
             if (revision.result.allTaskIds() != expectedInputIds) return AcceptResult.InvalidPlan
         }
         val plan = revision.toPlan()

@@ -1,6 +1,7 @@
 package dev.neolevel.attention
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -317,6 +319,10 @@ class MainActivityTest {
 
         composeTestRule.onNodeWithTag("manual_reschedule").performClick()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Добавить дела в пересборку?").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("confirm_manual_reschedule").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("Предпросмотр пересборки дня").fetchSemanticsNodes().isNotEmpty()
         }
         if (composeTestRule.onAllNodesWithText(terminalTitle, substring = true).fetchSemanticsNodes().isNotEmpty()) {
@@ -329,6 +335,132 @@ class MainActivityTest {
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText(activeTitle, substring = true).fetchSemanticsNodes().isNotEmpty() &&
                 composeTestRule.onAllNodesWithText(terminalTitle, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun scenarioCAdditionalTaskSelectionCancelAndAccept() {
+        val clock = launchApp()
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val today = container.today
+        val zone = container.zoneId
+        val suffix = System.currentTimeMillis()
+        val existingTitle = "Уже в плане $suffix"
+        val freshTitle = "Новое дело $suffix"
+        clock.instant = today.atTime(8, 0).atZone(zone).toInstant()
+        val itemsBefore = runBlocking {
+            val existing = container.createTask(TaskInput(title = existingTitle, durationMinutes = 60))
+            val initial = container.createPlanDraft(today, setOf(existing.id), emptyMap())
+            if (container.acceptPlanDraft(initial.id) != AcceptResult.Accepted) {
+                error("initial plan was not accepted")
+            }
+            val plan = container.planRepository.getPlan(today) ?: error("plan missing")
+            container.planRepository.getItems(plan.id)
+        }
+        clock.instant = today.atTime(10, 15).atZone(zone).toInstant()
+
+        composeTestRule.onNodeWithTag("nav_inbox").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithContentDescription("Добавить задачу").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithContentDescription("Добавить задачу").performClick()
+        composeTestRule.onNodeWithText("Название").performTextInput(freshTitle)
+        composeTestRule.onNodeWithText("Длительность, минуты").performTextInput("30")
+        composeTestRule.onNodeWithText("Сохранить").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(freshTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        val freshId = runBlocking {
+            container.availableTasksForPlan().firstOrNull { it.title == freshTitle }?.id
+                ?: error("fresh task is not available for planning")
+        }
+        if (runBlocking { container.getTask(freshId)?.durationMinutes } != 30) {
+            error("fresh task duration was not saved")
+        }
+
+        composeTestRule.onNodeWithTag("nav_plan").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("manual_reschedule").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Добавить дела в пересборку?").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeTestRule.onAllNodesWithText(existingTitle).fetchSemanticsNodes().isNotEmpty()) {
+            error("task already in the current plan must not be offered as additional")
+        }
+        composeTestRule.onNodeWithTag("additional_$freshId").performClick()
+        composeTestRule.onNodeWithTag("additional_$freshId").assertIsOn()
+        composeTestRule.onNodeWithTag("confirm_manual_reschedule").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Предпросмотр пересборки дня").fetchSemanticsNodes().isNotEmpty()
+        }
+        val draftTaskIds = runBlocking {
+            val draft = container.planRepository.getDraft(today) ?: error("adaptation draft missing")
+            buildSet {
+                draft.result.blocks.forEach { add(it.taskId) }
+                draft.result.withoutTime.forEach { add(it.taskId) }
+                draft.result.proposedToMove.forEach { add(it.taskId) }
+                draft.result.conflicts.forEach { addAll(it.taskIds) }
+            }
+        }
+        if (freshId !in draftTaskIds) {
+            error("selected task was not included in the adaptation draft")
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(existingTitle, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("plan_result_list").performScrollToIndex(1)
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(freshTitle, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithText("Отменить").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Черновик отменён").fetchSemanticsNodes().isNotEmpty()
+        }
+        val itemsAfterCancel = runBlocking {
+            val plan = container.planRepository.getPlan(today) ?: error("plan missing after cancel")
+            container.planRepository.getItems(plan.id)
+        }
+        if (itemsAfterCancel != itemsBefore) {
+            error("cancelled adaptation changed the active plan")
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(existingTitle, substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                composeTestRule.onAllNodesWithText(freshTitle, substring = true).fetchSemanticsNodes().isEmpty()
+        }
+        composeTestRule.onNodeWithTag("nav_inbox").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText(freshTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("nav_plan").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("manual_reschedule").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Добавить дела в пересборку?").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("additional_$freshId").performClick()
+        composeTestRule.onNodeWithTag("additional_$freshId").assertIsOn()
+        composeTestRule.onNodeWithTag("confirm_manual_reschedule").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Предпросмотр пересборки дня").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Принять").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty() &&
+                composeTestRule.onAllNodesWithText(freshTitle, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val itemsAfterAccept = runBlocking {
+            val plan = container.planRepository.getPlan(today) ?: error("plan missing after accept")
+            container.planRepository.getItems(plan.id)
+        }
+        if (itemsAfterAccept.none { it.taskId == freshId && it.outcome == PlanItemOutcome.UNMARKED }) {
+            error("accepted adaptation did not add the selected task to the active plan")
         }
     }
 

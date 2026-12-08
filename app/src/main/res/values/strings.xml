@@ -40,6 +40,11 @@
     <string name="today_plan_title">План на сегодня</string>
     <string name="today_late_wakeup">Я только проснулся</string>
     <string name="today_manual_reschedule">Пересобрать оставшийся день</string>
+    <string name="today_additional_title">Добавить дела в пересборку?</string>
+    <string name="today_additional_message">Выбери задачи из входящих, которые нужно включить в оставшийся день. Можно ничего не выбирать — тогда пересоберутся только текущие неотмеченные блоки.</string>
+    <string name="today_additional_empty">Новых задач во входящих нет.</string>
+    <string name="today_reschedule_confirm">Пересобрать день</string>
+    <string name="today_additional_back">Назад к плану</string>
     <string name="today_late_wakeup_explanation">Пересчёт от %1$s: неотмеченные блоки сдвигаются, а выполненные, пропущенные и перенесённые сохраняются. Резерв: %2$d мин.</string>
     <string name="today_manual_reschedule_explanation">Пересчёт оставшегося дня от %1$s: изменяются только неотмеченные элементы. Резерв: %2$d мин.</string>
     <string name="today_shifted_title">Сдвинутые блоки</string>

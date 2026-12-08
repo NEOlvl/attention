@@ -31,6 +31,8 @@ data class TodayUiState(
     val tasksById: Map<UUID, Task> = emptyMap(),
     val selectedTaskIds: Set<UUID> = emptySet(),
     val manualOrder: Map<UUID, Int> = emptyMap(),
+    val selectingAdditionalTasks: Boolean = false,
+    val selectedAdditionalTaskIds: Set<UUID> = emptySet(),
     val message: Message? = null,
 ) {
     enum class Message {
@@ -56,7 +58,7 @@ class TodayViewModel(
     private val date: LocalDate,
     private val observePlanDay: (LocalDate) -> Flow<PlanDayState>,
     private val createPlanDraft: suspend (LocalDate, Set<UUID>, Map<UUID, Int>) -> PlanRevision,
-    private val createAdaptationDraft: suspend (LocalDate, RevisionTrigger) -> PlanRevision,
+    private val createAdaptationDraft: suspend (LocalDate, RevisionTrigger, Set<UUID>) -> PlanRevision,
     private val updateDraftEdits: suspend (LocalDate, DraftEdits) -> PlanRevision,
     private val cancelPlanDraft: suspend (RevisionId) -> Unit,
     private val acceptPlanDraft: suspend (RevisionId) -> AcceptResult,
@@ -139,11 +141,59 @@ class TodayViewModel(
         }
     }
 
-    fun createAdaptationDraft(trigger: RevisionTrigger) {
+    fun beginManualRescheduleSelection() {
+        _state.update {
+            it.copy(
+                selectingAdditionalTasks = true,
+                selectedAdditionalTaskIds = emptySet(),
+                message = null,
+            )
+        }
+        refreshAvailable()
+    }
+
+    fun toggleAdditionalTaskSelection(taskId: UUID) {
+        _state.update { current ->
+            if (!current.selectingAdditionalTasks) return@update current
+            val selected = if (taskId in current.selectedAdditionalTaskIds) {
+                current.selectedAdditionalTaskIds - taskId
+            } else {
+                current.selectedAdditionalTaskIds + taskId
+            }
+            current.copy(selectedAdditionalTaskIds = selected)
+        }
+    }
+
+    fun cancelAdditionalTaskSelection() {
+        _state.update {
+            it.copy(
+                selectingAdditionalTasks = false,
+                selectedAdditionalTaskIds = emptySet(),
+            )
+        }
+    }
+
+    fun confirmManualReschedule() {
+        createAdaptationDraft(
+            trigger = RevisionTrigger.MANUAL_RESCHEDULE,
+            additionalTaskIds = _state.value.selectedAdditionalTaskIds,
+        )
+    }
+
+    fun createAdaptationDraft(
+        trigger: RevisionTrigger,
+        additionalTaskIds: Set<UUID> = emptySet(),
+    ) {
         _state.update { it.copy(message = null) }
         viewModelScope.launch {
             try {
-                createAdaptationDraft(date, trigger)
+                createAdaptationDraft(date, trigger, additionalTaskIds)
+                _state.update {
+                    it.copy(
+                        selectingAdditionalTasks = false,
+                        selectedAdditionalTaskIds = emptySet(),
+                    )
+                }
                 refreshAvailable()
             } catch (e: PlanException) {
                 _state.update { it.copy(message = e.code.toMessage()) }

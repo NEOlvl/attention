@@ -134,22 +134,26 @@ fun PlanItem.toEntity(): PlanItemEntity = PlanItemEntity(
     deferredToLocalDate = deferredToDate?.toString(),
 )
 
-fun PlanRevisionEntity.toDomain(): PlanRevision = PlanRevision(
-    id = RevisionId(UUID.fromString(id)),
-    planId = planId?.let { PlanId(UUID.fromString(it)) },
-    date = LocalDate.parse(date),
-    zoneId = ZoneId.of(zoneId),
-    windowStart = Instant.ofEpochMilli(windowStartEpochMillis),
-    windowEnd = Instant.ofEpochMilli(windowEndEpochMillis),
-    trigger = RevisionTrigger.valueOf(trigger),
-    basePlanVersion = basePlanVersion,
-    inputVersion = inputVersion,
-    settingsVersion = settingsVersion,
-    result = planningResultFromJson(resultJson),
-    state = RevisionState.valueOf(state),
-    createdAt = Instant.ofEpochMilli(createdAtEpochMillis),
-    edits = editsFromJson(editsJson),
-)
+fun PlanRevisionEntity.toDomain(): PlanRevision {
+    val draftMetadata = draftMetadataFromJson(editsJson)
+    return PlanRevision(
+        id = RevisionId(UUID.fromString(id)),
+        planId = planId?.let { PlanId(UUID.fromString(it)) },
+        date = LocalDate.parse(date),
+        zoneId = ZoneId.of(zoneId),
+        windowStart = Instant.ofEpochMilli(windowStartEpochMillis),
+        windowEnd = Instant.ofEpochMilli(windowEndEpochMillis),
+        trigger = RevisionTrigger.valueOf(trigger),
+        basePlanVersion = basePlanVersion,
+        inputVersion = inputVersion,
+        settingsVersion = settingsVersion,
+        result = planningResultFromJson(resultJson),
+        state = RevisionState.valueOf(state),
+        createdAt = Instant.ofEpochMilli(createdAtEpochMillis),
+        edits = draftMetadata.edits,
+        additionalTaskIds = draftMetadata.additionalTaskIds,
+    )
+}
 
 fun PlanRevision.toEntity(): PlanRevisionEntity = PlanRevisionEntity(
     id = id.value.toString(),
@@ -165,16 +169,22 @@ fun PlanRevision.toEntity(): PlanRevisionEntity = PlanRevisionEntity(
     state = state.name,
     resultJson = planningResultToJson(result),
     createdAtEpochMillis = createdAt.toEpochMilli(),
-    editsJson = editsToJson(edits),
+    editsJson = draftMetadataToJson(edits, additionalTaskIds),
 )
 
-private fun editsToJson(edits: DraftEdits): String = JSONObject()
+private data class DraftMetadata(
+    val edits: DraftEdits,
+    val additionalTaskIds: Set<UUID>,
+)
+
+private fun draftMetadataToJson(edits: DraftEdits, additionalTaskIds: Set<UUID>): String = JSONObject()
     .put("order", JSONObject(edits.manualOrder.mapKeys { it.key.toString() }))
     .put("pins", JSONObject(edits.pins.mapValues { it.value.toEpochMilli() }.mapKeys { it.key.toString() }))
     .put("removed", JSONArray(edits.removedTaskIds.map { it.toString() }))
+    .put("additional", JSONArray(additionalTaskIds.map { it.toString() }))
     .toString()
 
-private fun editsFromJson(json: String): DraftEdits {
+private fun draftMetadataFromJson(json: String): DraftMetadata {
     val root = JSONObject(json)
     val order = root.optJSONObject("order")?.let { obj ->
         obj.keys().asSequence().associate { UUID.fromString(it) to obj.getInt(it) }
@@ -185,7 +195,13 @@ private fun editsFromJson(json: String): DraftEdits {
     val removed = root.optJSONArray("removed")?.let { arr ->
         List(arr.length()) { UUID.fromString(arr.getString(it)) }.toSet()
     }.orEmpty()
-    return DraftEdits(manualOrder = order, pins = pins, removedTaskIds = removed)
+    val additional = root.optJSONArray("additional")?.let { arr ->
+        List(arr.length()) { UUID.fromString(arr.getString(it)) }.toSet()
+    }.orEmpty()
+    return DraftMetadata(
+        edits = DraftEdits(manualOrder = order, pins = pins, removedTaskIds = removed),
+        additionalTaskIds = additional,
+    )
 }
 
 private fun planningResultToJson(result: PlanningResult): String = JSONObject()

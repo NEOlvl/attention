@@ -487,6 +487,25 @@ class PlanUseCasesTest {
     }
 
     @Test
+    fun `accepted adaptation includes selected new inbox task in active plan`() = runTest {
+        val existing = addTask("Existing", duration = 60)
+        val initial = createDraft(selected = setOf(existing.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val fresh = addTask("Fresh", duration = 30)
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE, additional = setOf(fresh.id))
+
+        assertEquals(AcceptResult.Accepted, acceptDraft(adaptation.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        val items = planRepository.getItems(plan.id).associateBy { it.taskId }
+        assertEquals(2, items.size)
+        assertEquals(PlanItemOutcome.UNMARKED, items[existing.id]?.outcome)
+        assertEquals(PlanItemOutcome.UNMARKED, items[fresh.id]?.outcome)
+    }
+
+    @Test
     fun `cancelled adaptation with selected new task keeps plan and inbox unchanged`() = runTest {
         val existing = addTask("Existing", duration = 60)
         val initial = createDraft(selected = setOf(existing.id))

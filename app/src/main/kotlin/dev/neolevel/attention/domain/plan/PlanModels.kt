@@ -72,6 +72,7 @@ data class PlanRevision(
     val state: RevisionState,
     val createdAt: Instant,
     val edits: DraftEdits = DraftEdits(),
+    val additionalTaskIds: Set<UUID> = emptySet(),
 )
 
 data class PlanDraft(

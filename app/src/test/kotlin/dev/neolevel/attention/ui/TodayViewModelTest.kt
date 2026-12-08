@@ -84,7 +84,7 @@ class TodayViewModelTest {
     @Test
     fun `late wakeup action delegates trigger`() = runTest {
         var received: RevisionTrigger? = null
-        val viewModel = viewModel(onCreateAdaptation = { _, trigger ->
+        val viewModel = viewModel(onCreateAdaptation = { _, trigger, _ ->
             received = trigger
             revision()
         })
@@ -98,7 +98,7 @@ class TodayViewModelTest {
 
     @Test
     fun `adaptation failure shows dedicated message`() = runTest {
-        val viewModel = viewModel(onCreateAdaptation = { _, _ ->
+        val viewModel = viewModel(onCreateAdaptation = { _, _, _ ->
             throw PlanException(PlanException.Code.WINDOW_EXPIRED)
         })
 
@@ -106,6 +106,57 @@ class TodayViewModelTest {
         advanceUntilIdle()
 
         assertEquals(Message.WINDOW_EXPIRED, viewModel.state.value.message)
+    }
+
+    @Test
+    fun `manual reschedule confirmation delegates selected additional tasks`() = runTest {
+        var receivedAdditional: Set<UUID>? = null
+        val viewModel = viewModel(onCreateAdaptation = { _, _, additional ->
+            receivedAdditional = additional
+            revision()
+        })
+
+        viewModel.beginManualRescheduleSelection()
+        viewModel.toggleAdditionalTaskSelection(task.id)
+        viewModel.confirmManualReschedule()
+        advanceUntilIdle()
+
+        assertEquals(setOf(task.id), receivedAdditional)
+        assertEquals(false, viewModel.state.value.selectingAdditionalTasks)
+        assertEquals(emptySet<UUID>(), viewModel.state.value.selectedAdditionalTaskIds)
+    }
+
+    @Test
+    fun `manual reschedule can continue without additional selection`() = runTest {
+        var receivedAdditional: Set<UUID>? = null
+        val viewModel = viewModel(onCreateAdaptation = { _, _, additional ->
+            receivedAdditional = additional
+            revision()
+        })
+
+        viewModel.beginManualRescheduleSelection()
+        viewModel.confirmManualReschedule()
+        advanceUntilIdle()
+
+        assertEquals(emptySet<UUID>(), receivedAdditional)
+    }
+
+    @Test
+    fun `cancelling additional task selection clears transient selection without draft creation`() = runTest {
+        var calls = 0
+        val viewModel = viewModel(onCreateAdaptation = { _, _, _ ->
+            calls += 1
+            revision()
+        })
+
+        viewModel.beginManualRescheduleSelection()
+        viewModel.toggleAdditionalTaskSelection(task.id)
+        viewModel.cancelAdditionalTaskSelection()
+        advanceUntilIdle()
+
+        assertEquals(0, calls)
+        assertEquals(false, viewModel.state.value.selectingAdditionalTasks)
+        assertEquals(emptySet<UUID>(), viewModel.state.value.selectedAdditionalTaskIds)
     }
 
     @Test
@@ -274,7 +325,7 @@ class TodayViewModelTest {
         onCreate: suspend (LocalDate, Set<UUID>, Map<UUID, Int>) -> PlanRevision = { _, _, _ ->
             throw PlanException(PlanException.Code.NO_ACTIVE_DRAFT)
         },
-        onCreateAdaptation: suspend (LocalDate, dev.neolevel.attention.domain.plan.RevisionTrigger) -> PlanRevision = { _, _ ->
+        onCreateAdaptation: suspend (LocalDate, dev.neolevel.attention.domain.plan.RevisionTrigger, Set<UUID>) -> PlanRevision = { _, _, _ ->
             throw PlanException(PlanException.Code.NO_ACTIVE_DRAFT)
         },
         onAccept: suspend (RevisionId) -> AcceptResult = { AcceptResult.Stale },
