@@ -83,6 +83,8 @@ class AppContainer(
     val setDayWindow = dev.neolevel.attention.domain.settings.SetDayWindow(settingsRepository)
     val observeTimeZone = settingsRepository::observeTimeZone
     val setTimeZone = dev.neolevel.attention.domain.settings.SetTimeZone(settingsRepository)
+    val observeOnboardingCompleted = settingsRepository::observeOnboardingCompleted
+    val completeOnboarding = dev.neolevel.attention.domain.settings.CompleteOnboarding(settingsRepository)
 
     suspend fun getTask(id: java.util.UUID) = taskRepository.getById(id)
 

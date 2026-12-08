@@ -37,6 +37,19 @@ class ThemeSettingsTest {
     }
 
     @Test
+    fun `complete onboarding stores zone window and completion together`() = runTest {
+        val repository = FakeSettingsRepository()
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        val window = DayWindow(9 * 60, 18 * 60)
+
+        CompleteOnboarding(repository)(zone, window)
+
+        assertEquals(zone, repository.zoneFlow.value)
+        assertEquals(window, repository.windowFlow.value)
+        assertEquals(true, repository.onboardingFlow.value)
+    }
+
+    @Test
     fun `day window rejects invalid bounds`() {
         listOf(
             -1 to 60,
@@ -61,6 +74,7 @@ class ThemeSettingsTest {
         val flow = MutableStateFlow(ThemePreference.SYSTEM)
         val windowFlow = MutableStateFlow(DayWindow.DEFAULT)
         val zoneFlow = MutableStateFlow(java.time.ZoneId.systemDefault())
+        val onboardingFlow = MutableStateFlow(false)
         override fun observeThemePreference(): Flow<ThemePreference> = flow
         override suspend fun setThemePreference(preference: ThemePreference) {
             flow.value = preference
@@ -72,6 +86,12 @@ class ThemeSettingsTest {
         override fun observeTimeZone(): Flow<java.time.ZoneId> = zoneFlow
         override suspend fun setTimeZone(zoneId: java.time.ZoneId) {
             zoneFlow.value = zoneId
+        }
+        override fun observeOnboardingCompleted(): Flow<Boolean> = onboardingFlow
+        override suspend fun completeOnboarding(zoneId: java.time.ZoneId, window: DayWindow) {
+            zoneFlow.value = zoneId
+            windowFlow.value = window
+            onboardingFlow.value = true
         }
     }
 }

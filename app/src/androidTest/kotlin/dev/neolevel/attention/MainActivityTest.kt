@@ -32,7 +32,7 @@ class MainActivityTest {
     @get:Rule
     val composeTestRule = createEmptyComposeRule()
 
-    private fun launchApp(): MutableClock {
+    private fun launchApp(showOnboarding: Boolean = false): MutableClock {
         val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
         val fixedNow = java.time.LocalDate.now()
             .atTime(10, 0)
@@ -44,6 +44,14 @@ class MainActivityTest {
         try {
             executor.submit {
                 application.container.clearAllTablesForTests()
+                if (!showOnboarding) {
+                    runBlocking {
+                        application.container.completeOnboarding(
+                            java.time.ZoneId.systemDefault(),
+                            dev.neolevel.attention.domain.settings.DayWindow.DEFAULT,
+                        )
+                    }
+                }
             }.get()
         } finally {
             executor.shutdown()
@@ -898,4 +906,54 @@ class MainActivityTest {
             error("configured timezone was not applied to new draft")
         }
     }
+    @Test
+    fun onboardingPersistsZoneWindowAndContinuesToApp() {
+        launchApp(showOnboarding = true)
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val settingsVersionBefore = runBlocking { container.planRepository.settingsVersion() }
+        val systemZone = java.time.ZoneId.systemDefault()
+        val targetZone = if (systemZone.id == "America/New_York") {
+            java.time.ZoneId.of("Europe/Berlin")
+        } else {
+            java.time.ZoneId.of("America/New_York")
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("onboarding_start").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Спокойный план на день").assertExists()
+        composeTestRule.onNodeWithText("Планировщик только предлагает изменения: вы выбираете задачи, редактируете предложение и подтверждаете результат.").assertExists()
+        composeTestRule.onNodeWithText("Данные хранятся на устройстве. Нет аккаунта, сети, уведомлений и запросов разрешений.").assertExists()
+
+        composeTestRule.onNodeWithTag("onboarding_timezone_input").performTextReplacement("Invalid/Zone")
+        composeTestRule.onNodeWithTag("onboarding_list").performScrollToNode(hasTestTag("onboarding_start"))
+        composeTestRule.onNodeWithTag("onboarding_start").performClick()
+        composeTestRule.onNodeWithText("Введи корректный пояс IANA, например Europe/Moscow").assertExists()
+        if (runBlocking { container.observeOnboardingCompleted().first() }) {
+            error("invalid onboarding input completed onboarding")
+        }
+
+        composeTestRule.onNodeWithTag("onboarding_timezone_input").performTextReplacement(targetZone.id)
+        composeTestRule.onNodeWithTag("onboarding_window_start_input").performTextReplacement("09:00")
+        composeTestRule.onNodeWithTag("onboarding_window_end_input").performTextReplacement("13:30")
+        composeTestRule.onNodeWithTag("onboarding_list").performScrollToNode(hasTestTag("onboarding_start"))
+        composeTestRule.onNodeWithTag("onboarding_start").performClick()
+
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("nav_inbox").fetchSemanticsNodes().isNotEmpty()
+        }
+        runBlocking {
+            if (!container.observeOnboardingCompleted().first()) error("onboarding completion was not persisted")
+            if (container.observeTimeZone().first() != targetZone) error("onboarding timezone was not persisted")
+            val window = container.observeDayWindow().first()
+            if (window.startMinuteOfDay != 9 * 60 || window.endMinuteOfDay != 13 * 60 + 30) {
+                error("onboarding day window was not persisted")
+            }
+        }
+        if (runBlocking { container.planRepository.settingsVersion() } != settingsVersionBefore + 1) {
+            error("onboarding did not atomically bump planner settings version once")
+        }
+    }
+
 }

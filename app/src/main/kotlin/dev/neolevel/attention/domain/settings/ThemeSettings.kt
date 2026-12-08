@@ -31,6 +31,8 @@ interface SettingsRepository {
     suspend fun setDayWindow(window: DayWindow)
     fun observeTimeZone(): Flow<ZoneId>
     suspend fun setTimeZone(zoneId: ZoneId)
+    fun observeOnboardingCompleted(): Flow<Boolean>
+    suspend fun completeOnboarding(zoneId: ZoneId, window: DayWindow)
 }
 
 class SetThemePreference(
@@ -54,5 +56,14 @@ class SetTimeZone(
 ) {
     suspend operator fun invoke(zoneId: ZoneId) {
         settingsRepository.setTimeZone(zoneId)
+    }
+}
+
+
+class CompleteOnboarding(
+    private val settingsRepository: SettingsRepository,
+) {
+    suspend operator fun invoke(zoneId: ZoneId, window: DayWindow) {
+        settingsRepository.completeOnboarding(zoneId, window)
     }
 }

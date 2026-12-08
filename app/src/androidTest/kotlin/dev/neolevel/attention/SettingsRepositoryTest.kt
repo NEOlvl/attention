@@ -83,4 +83,47 @@ class SettingsRepositoryTest {
         assertEquals(version, database.planDao().getMeta("settings_version"))
         assertEquals(window, settings.currentDayWindow())
     }
+    @Test
+    fun onboardingCompletionPersistsSettingsAndFlagAtomically() = runTest {
+        val zone = java.time.ZoneId.of("Australia/Sydney")
+        val window = DayWindow(9 * 60, 13 * 60 + 30)
+
+        assertEquals(false, settings.observeOnboardingCompleted().first())
+        val before = database.planDao().getMeta("settings_version") ?: 0L
+        settings.completeOnboarding(zone, window)
+
+        assertEquals(true, settings.observeOnboardingCompleted().first())
+        assertEquals(zone, settings.currentTimeZone())
+        assertEquals(window, settings.currentDayWindow())
+        assertEquals(before + 1, database.planDao().getMeta("settings_version"))
+    }
+
+    @Test
+    fun repeatedOnboardingCompletionDoesNotBumpPlannerSettingsVersionAgain() = runTest {
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        val window = DayWindow(10 * 60, 18 * 60)
+        settings.completeOnboarding(zone, window)
+        val version = database.planDao().getMeta("settings_version")
+
+        settings.completeOnboarding(zone, window)
+
+        assertEquals(version, database.planDao().getMeta("settings_version"))
+        assertEquals(true, settings.observeOnboardingCompleted().first())
+    }
+    @Test
+    fun defaultOnboardingCompletionPersistsExplicitWindowAndBumpsOnce() = runTest {
+        val zone = java.time.ZoneId.systemDefault()
+        val before = database.planDao().getMeta("settings_version") ?: 0L
+
+        settings.completeOnboarding(zone, DayWindow.DEFAULT)
+
+        assertEquals(true, settings.observeOnboardingCompleted().first())
+        assertEquals(DayWindow.DEFAULT, settings.currentDayWindow())
+        assertEquals((8 * 60).toLong(), database.planDao().getMeta("dayWindowStartMinute"))
+        assertEquals((22 * 60).toLong(), database.planDao().getMeta("dayWindowEndMinute"))
+        assertEquals(before + 1, database.planDao().getMeta("settings_version"))
+
+        settings.completeOnboarding(zone, DayWindow.DEFAULT)
+        assertEquals(before + 1, database.planDao().getMeta("settings_version"))
+    }
 }

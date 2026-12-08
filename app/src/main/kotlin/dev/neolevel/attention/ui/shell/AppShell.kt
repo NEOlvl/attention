@@ -15,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,6 +28,7 @@ import dev.neolevel.attention.AppContainer
 import dev.neolevel.attention.R
 import dev.neolevel.attention.ui.inbox.InboxRoute
 import dev.neolevel.attention.ui.inbox.TaskEditorRoute
+import dev.neolevel.attention.ui.onboarding.OnboardingRoute
 import dev.neolevel.attention.ui.results.ResultsRoute
 import dev.neolevel.attention.ui.settings.SettingsRoute
 import dev.neolevel.attention.ui.today.DashboardRoute
@@ -58,6 +60,16 @@ fun AttentionApp(
             restorationChecked = true
             editorOpen = false
         }
+    }
+
+    val onboardingCompleted by container.observeOnboardingCompleted().collectAsState(initial = null)
+    when (onboardingCompleted) {
+        null -> return
+        false -> {
+            OnboardingRoute(container = container)
+            return
+        }
+        true -> Unit
     }
 
     if (settingsOpen) {
