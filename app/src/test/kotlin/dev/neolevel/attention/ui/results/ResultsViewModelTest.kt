@@ -128,6 +128,7 @@ class ResultsViewModelTest {
                 dayFlow
             },
             loadTask = { null },
+            setOutcome = { _, _, _, _ -> },
         )
         advanceUntilIdle()
         val previousDate = date.minusDays(1)
@@ -137,6 +138,60 @@ class ResultsViewModelTest {
 
         assertEquals(listOf(date, previousDate), requestedDates)
         assertEquals(previousDate, viewModel.state.value.date)
+    }
+
+    @Test
+    fun `applying completed outcome delegates to selected plan`() = runTest {
+        val resultItem = item(1, PlanItemOutcome.UNMARKED)
+        val selectedPlan = plan()
+        dayFlow.value = PlanDayState(plan = selectedPlan, items = listOf(resultItem), draft = null)
+        val calls = mutableListOf<List<Any?>>()
+        val viewModel = viewModel(setOutcome = { planId, taskId, outcome, deferDate ->
+            calls += listOf(planId, taskId, outcome, deferDate)
+        })
+        advanceUntilIdle()
+
+        viewModel.applyOutcome(resultItem.taskId, PlanItemOutcome.COMPLETED)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(listOf(selectedPlan.id, resultItem.taskId, PlanItemOutcome.COMPLETED, null)),
+            calls,
+        )
+        assertEquals(ResultsMessage.OUTCOME_APPLIED, viewModel.state.value.message)
+    }
+
+    @Test
+    fun `applying deferred outcome passes chosen future date`() = runTest {
+        val resultItem = item(1, PlanItemOutcome.UNMARKED)
+        dayFlow.value = PlanDayState(plan = plan(), items = listOf(resultItem), draft = null)
+        val targetDate = date.plusDays(2)
+        var capturedDate: LocalDate? = null
+        val viewModel = viewModel(setOutcome = { _, _, _, deferDate -> capturedDate = deferDate })
+        advanceUntilIdle()
+
+        viewModel.applyOutcome(resultItem.taskId, PlanItemOutcome.DEFERRED, targetDate)
+        advanceUntilIdle()
+
+        assertEquals(targetDate, capturedDate)
+    }
+
+    @Test
+    fun `failed outcome write exposes failure message and does not clear item`() = runTest {
+        val resultItem = item(1, PlanItemOutcome.UNMARKED)
+        dayFlow.value = PlanDayState(plan = plan(), items = listOf(resultItem), draft = null)
+        val viewModel = viewModel(setOutcome = { _, _, _, _ ->
+            throw dev.neolevel.attention.domain.plan.PlanException(
+                dev.neolevel.attention.domain.plan.PlanException.Code.INVALID_TRANSITION,
+            )
+        })
+        advanceUntilIdle()
+
+        viewModel.applyOutcome(resultItem.taskId, PlanItemOutcome.COMPLETED)
+        advanceUntilIdle()
+
+        assertEquals(ResultsMessage.OUTCOME_FAILED, viewModel.state.value.message)
+        assertTrue(viewModel.state.value.sections.flatMap { it.items }.contains(resultItem))
     }
 
     @Test
@@ -150,10 +205,12 @@ class ResultsViewModelTest {
 
     private fun viewModel(
         loadTask: suspend (UUID) -> Task? = { null },
+        setOutcome: suspend (PlanId, UUID, PlanItemOutcome, LocalDate?) -> Unit = { _, _, _, _ -> },
     ) = ResultsViewModel(
         date = date,
         observePlanDay = { dayFlow },
         loadTask = loadTask,
+        setOutcome = setOutcome,
     )
 
     private fun plan() = DailyPlan(

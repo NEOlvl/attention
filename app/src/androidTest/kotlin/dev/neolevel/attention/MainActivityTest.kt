@@ -2,8 +2,10 @@ package dev.neolevel.attention
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
@@ -475,9 +478,143 @@ class MainActivityTest {
         resultsList.performScrollToIndex(7)
         composeTestRule.onNodeWithText("Перенесено на $targetInput", substring = true).assertExists()
         if (composeTestRule.onAllNodesWithText("Снять отметку").fetchSemanticsNodes().isNotEmpty()) {
-            error("read-only results must not expose outcome editing")
+            error("results must not expose unmark editing")
         }
     }
+
+    @Test
+    fun resultsCanFillOutcomeAndTransferIncompleteTasks() {
+        val clock = launchApp()
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val today = container.today
+        val zone = container.zoneId
+        val suffix = System.currentTimeMillis()
+        val completedTitle = "Итог действие выполнено $suffix"
+        val skippedThenInboxTitle = "Итог действие во входящие $suffix"
+        val deferredTitle = "Итог действие на дату $suffix"
+        val untouchedTitle = "Итог действие без отметки $suffix"
+        val resultsDate = today.minusDays(1)
+        val targetDate = resultsDate.plusDays(2)
+        clock.instant = resultsDate.atTime(8, 0).atZone(zone).toInstant()
+        val created = runBlocking {
+            val completed = container.createTask(TaskInput(title = completedTitle, durationMinutes = 30))
+            val skippedThenInbox = container.createTask(TaskInput(title = skippedThenInboxTitle, durationMinutes = 30))
+            val deferred = container.createTask(TaskInput(title = deferredTitle, durationMinutes = 30))
+            val untouched = container.createTask(TaskInput(title = untouchedTitle, durationMinutes = 30))
+            val initial = container.createPlanDraft(
+                resultsDate,
+                setOf(completed.id, skippedThenInbox.id, deferred.id, untouched.id),
+                emptyMap(),
+            )
+            if (container.acceptPlanDraft(initial.id) != AcceptResult.Accepted) {
+                error("initial plan was not accepted")
+            }
+            val plan = container.planRepository.getPlan(resultsDate) ?: error("plan missing")
+            CreatedResultTasks(
+                planId = plan.id,
+                completedId = completed.id,
+                skippedThenInboxId = skippedThenInbox.id,
+                deferredId = deferred.id,
+                untouchedId = untouched.id,
+            )
+        }
+        clock.instant = today.atTime(10, 0).atZone(zone).toInstant()
+        val resultsInput = resultsDate.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"))
+
+        composeTestRule.onNodeWithTag("nav_results").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Для этого дня пока нет итога", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("results_date_input").performTextReplacement(resultsInput)
+        composeTestRule.onNodeWithTag("results_date_apply").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("results_section_UNMARKED").fetchSemanticsNodes().isNotEmpty()
+        }
+        val resultsList = composeTestRule.onNodeWithTag("results_list")
+        fun scrollToItem(tag: String) {
+            resultsList.performScrollToNode(hasTestTag(tag))
+        }
+        fun waitForResultFeedback() {
+            composeTestRule.waitUntil(timeoutMillis = 10_000) {
+                composeTestRule.onAllNodesWithText("Изменение сохранено").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeTestRule.waitUntil(timeoutMillis = 10_000) {
+                composeTestRule.onAllNodesWithText("Изменение сохранено").fetchSemanticsNodes().isEmpty()
+            }
+        }
+
+        scrollToItem("results_item_${created.completedId}")
+        composeTestRule.onNodeWithTag("results_complete_${created.completedId}").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("results_complete_${created.completedId}")
+                .fetchSemanticsNodes().isEmpty()
+        }
+        waitForResultFeedback()
+
+        scrollToItem("results_item_${created.skippedThenInboxId}")
+        composeTestRule.onNodeWithTag("results_skip_${created.skippedThenInboxId}").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("results_skip_${created.skippedThenInboxId}")
+                .fetchSemanticsNodes().isEmpty()
+        }
+        waitForResultFeedback()
+        scrollToItem("results_item_${created.skippedThenInboxId}")
+        composeTestRule.onNodeWithTag("results_defer_${created.skippedThenInboxId}").performClick()
+        composeTestRule.onNodeWithTag("results_defer_confirm").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("results_defer_${created.skippedThenInboxId}")
+                .fetchSemanticsNodes().isEmpty()
+        }
+        waitForResultFeedback()
+
+        scrollToItem("results_item_${created.deferredId}")
+        composeTestRule.onNodeWithTag("results_defer_${created.deferredId}").performClick()
+        val targetInput = targetDate.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"))
+        composeTestRule.onNodeWithTag("results_defer_date_input").performTextInput(targetInput)
+        composeTestRule.onNodeWithTag("results_defer_confirm").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("results_defer_${created.deferredId}")
+                .fetchSemanticsNodes().isEmpty()
+        }
+
+        runBlocking {
+            val items = container.planRepository.getItems(created.planId)
+            val inboxItem = items.first { it.taskId == created.skippedThenInboxId }
+            val deferredItem = items.first { it.taskId == created.deferredId }
+            if (inboxItem.outcome != PlanItemOutcome.DEFERRED || inboxItem.deferredToDate != null) {
+                error("inbox transfer did not produce deferred outcome without date")
+            }
+            if (container.getTask(created.skippedThenInboxId)?.scheduledDate != null) {
+                error("inbox transfer left scheduledDate on task")
+            }
+            if (deferredItem.outcome != PlanItemOutcome.DEFERRED || deferredItem.deferredToDate != targetDate) {
+                error("date transfer did not produce deferred outcome with target date")
+            }
+            if (container.getTask(created.deferredId)?.scheduledDate != targetDate) {
+                error("date transfer did not update task scheduledDate")
+            }
+            if (items.first { it.taskId == created.untouchedId }.outcome != PlanItemOutcome.UNMARKED) {
+                error("untouched item outcome changed")
+            }
+        }
+        if (composeTestRule.onAllNodesWithTag("results_defer_${created.skippedThenInboxId}")
+                .fetchSemanticsNodes().isNotEmpty() ||
+            composeTestRule.onAllNodesWithTag("results_defer_${created.deferredId}")
+                .fetchSemanticsNodes().isNotEmpty()
+        ) {
+            error("terminal deferred items must not expose repeat transfer")
+        }
+    }
+
+    private data class CreatedResultTasks(
+        val planId: dev.neolevel.attention.domain.plan.PlanId,
+        val completedId: java.util.UUID,
+        val skippedThenInboxId: java.util.UUID,
+        val deferredId: java.util.UUID,
+        val untouchedId: java.util.UUID,
+    )
 
     @Test
     fun scenarioCAdditionalTaskSelectionCancelAndAccept() {

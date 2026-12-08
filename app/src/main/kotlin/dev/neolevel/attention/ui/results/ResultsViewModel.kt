@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dev.neolevel.attention.domain.model.Task
 import dev.neolevel.attention.domain.plan.DailyPlan
 import dev.neolevel.attention.domain.plan.PlanDayState
+import dev.neolevel.attention.domain.plan.PlanException
+import dev.neolevel.attention.domain.plan.PlanId
 import dev.neolevel.attention.domain.plan.PlanItem
 import dev.neolevel.attention.domain.plan.PlanItemOutcome
 import java.time.LocalDate
@@ -24,12 +26,18 @@ data class ResultsSectionUi(
     val items: List<PlanItem>,
 )
 
+enum class ResultsMessage {
+    OUTCOME_APPLIED,
+    OUTCOME_FAILED,
+}
+
 data class ResultsUiState(
     val date: LocalDate,
     val isLoaded: Boolean = false,
     val plan: DailyPlan? = null,
     val sections: List<ResultsSectionUi> = emptyList(),
     val tasksById: Map<UUID, Task> = emptyMap(),
+    val message: ResultsMessage? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -37,6 +45,7 @@ class ResultsViewModel(
     date: LocalDate,
     private val observePlanDay: (LocalDate) -> Flow<PlanDayState>,
     private val loadTask: suspend (UUID) -> Task?,
+    private val setOutcome: suspend (PlanId, UUID, PlanItemOutcome, LocalDate?) -> Unit,
 ) : ViewModel() {
     private val selectedDate = MutableStateFlow(date)
     private val _state = MutableStateFlow(ResultsUiState(date = date))
@@ -83,6 +92,26 @@ class ResultsViewModel(
             val loaded = loadTasks(ids)
             _state.update { it.copy(tasksById = loaded) }
         }
+    }
+
+    fun applyOutcome(
+        taskId: UUID,
+        outcome: PlanItemOutcome,
+        deferredToDate: LocalDate? = null,
+    ) {
+        val planId = _state.value.plan?.id ?: return
+        viewModelScope.launch {
+            try {
+                setOutcome(planId, taskId, outcome, deferredToDate)
+                _state.update { it.copy(message = ResultsMessage.OUTCOME_APPLIED) }
+            } catch (_: PlanException) {
+                _state.update { it.copy(message = ResultsMessage.OUTCOME_FAILED) }
+            }
+        }
+    }
+
+    fun consumeMessage() {
+        _state.update { it.copy(message = null) }
     }
 
     private suspend fun loadTasks(ids: List<UUID>): Map<UUID, Task> {

@@ -124,6 +124,37 @@ class SetPlanItemOutcomeTest {
     }
 
     @Test
+    fun `skipped can be deferred without unmarking first`() = runTest {
+        val (plan, task) = activePlanWithTask()
+        val useCase = useCase()
+        useCase(plan.id, task.id, PlanItemOutcome.SKIPPED)
+        val target = date.plusDays(1)
+
+        useCase(plan.id, task.id, PlanItemOutcome.DEFERRED, target)
+
+        val item = planRepository.getItems(plan.id).single()
+        assertEquals(PlanItemOutcome.DEFERRED, item.outcome)
+        assertEquals(target, item.deferredToDate)
+        assertEquals(target, tasks[task.id]?.scheduledDate)
+    }
+
+    @Test
+    fun `repeat defer cannot rewrite original deferred state`() = runTest {
+        val (plan, task) = activePlanWithTask()
+        val useCase = useCase()
+        val originalTarget = date.plusDays(1)
+        useCase(plan.id, task.id, PlanItemOutcome.DEFERRED, originalTarget)
+
+        assertInvalidTransition {
+            useCase(plan.id, task.id, PlanItemOutcome.DEFERRED, date.plusDays(3))
+        }
+
+        val item = planRepository.getItems(plan.id).single()
+        assertEquals(originalTarget, item.deferredToDate)
+        assertEquals(originalTarget, tasks[task.id]?.scheduledDate)
+    }
+
+    @Test
     fun `completed cannot be deferred directly`() = runTest {
         val (plan, task) = activePlanWithTask()
         val useCase = useCase()
