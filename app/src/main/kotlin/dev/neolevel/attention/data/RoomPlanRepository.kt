@@ -118,6 +118,32 @@ class RoomPlanRepository(
         if (removedItemTaskIds.any { removedId -> items.any { it.taskId == removedId } }) {
             return@withTransaction AcceptResult.InvalidPlan
         }
+        val proposedIds = revision.result.proposedToMove.map { it.taskId }.toSet()
+        if (!revision.edits.deferDates.keys.all { it in proposedIds }) {
+            return@withTransaction AcceptResult.InvalidPlan
+        }
+        if (updatedTasks.keys.any { it !in proposedIds }) return@withTransaction AcceptResult.InvalidPlan
+        proposedIds.forEach { taskId ->
+            val expectedDate = revision.edits.deferDates[taskId]
+            if (expectedDate != null && !expectedDate.isAfter(plan.date)) {
+                return@withTransaction AcceptResult.InvalidPlan
+            }
+            val updatedTask = updatedTasks[taskId] ?: return@withTransaction AcceptResult.InvalidPlan
+            if (updatedTask.scheduledDate != expectedDate) return@withTransaction AcceptResult.InvalidPlan
+            items.firstOrNull { it.taskId == taskId }?.let { item ->
+                if (item.outcome != PlanItemOutcome.DEFERRED || item.deferredToDate != expectedDate) {
+                    return@withTransaction AcceptResult.InvalidPlan
+                }
+            }
+        }
+        if (items.any {
+                it.outcome == PlanItemOutcome.DEFERRED &&
+                    it.deferredToDate != null &&
+                    !requireNotNull(it.deferredToDate).isAfter(plan.date)
+            }
+        ) {
+            return@withTransaction AcceptResult.InvalidPlan
+        }
 
         dao.upsertPlan(plan.toEntity())
         removedItemTaskIds.forEach { taskId ->

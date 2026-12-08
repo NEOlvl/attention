@@ -311,6 +311,50 @@ class TodayViewModelTest {
     }
 
     @Test
+    fun `setDraftDeferDate delegates future date edit`() = runTest {
+        var updatedDeferDates: Map<UUID, LocalDate>? = null
+        val proposed = dev.neolevel.attention.domain.planning.PlanningTaskPlacement(
+            taskId = task.id,
+            reason = dev.neolevel.attention.domain.planning.PlanningReason.NO_CAPACITY,
+        )
+        dayFlow.value = PlanDayState(plan = null, items = emptyList(), draft = revision(proposedToMove = listOf(proposed)))
+        val viewModel = viewModel(onUpdateOrder = { _, edits ->
+            updatedDeferDates = edits.deferDates
+            error("stop after capture")
+        })
+        advanceUntilIdle()
+
+        val target = date.plusDays(2)
+        viewModel.setDraftDeferDate(task.id, target)
+        advanceUntilIdle()
+
+        assertEquals(mapOf(task.id to target), updatedDeferDates)
+    }
+
+    @Test
+    fun `setDraftDeferDate can clear date back to inbox`() = runTest {
+        var updatedDeferDates: Map<UUID, LocalDate>? = null
+        val proposed = dev.neolevel.attention.domain.planning.PlanningTaskPlacement(
+            taskId = task.id,
+            reason = dev.neolevel.attention.domain.planning.PlanningReason.NO_CAPACITY,
+        )
+        val draft = revision(proposedToMove = listOf(proposed)).let {
+            it.copy(edits = it.edits.copy(deferDates = mapOf(task.id to date.plusDays(1))))
+        }
+        dayFlow.value = PlanDayState(plan = null, items = emptyList(), draft = draft)
+        val viewModel = viewModel(onUpdateOrder = { _, edits ->
+            updatedDeferDates = edits.deferDates
+            error("stop after capture")
+        })
+        advanceUntilIdle()
+
+        viewModel.setDraftDeferDate(task.id, null)
+        advanceUntilIdle()
+
+        assertEquals(emptyMap<UUID, LocalDate>(), updatedDeferDates)
+    }
+
+    @Test
     fun `removed draft task title is loaded for restore row`() = runTest {
         val revision = revision()
             .let { it.copy(edits = it.edits.copy(removedTaskIds = setOf(task.id))) }
@@ -353,6 +397,7 @@ class TodayViewModelTest {
         blocks: List<dev.neolevel.attention.domain.planning.PlanningBlock> = listOf(
             block(task.id, "2026-12-07T05:00:00Z"),
         ),
+        proposedToMove: List<dev.neolevel.attention.domain.planning.PlanningTaskPlacement> = emptyList(),
     ) = PlanRevision(
         id = RevisionId(UUID.fromString("10000000-0000-0000-0000-000000000001")),
         planId = null,
@@ -371,7 +416,7 @@ class TodayViewModelTest {
             reserveMinutes = 0,
             blocks = blocks,
             withoutTime = emptyList(),
-            proposedToMove = emptyList(),
+            proposedToMove = proposedToMove,
             conflicts = emptyList(),
         ),
         state = dev.neolevel.attention.domain.plan.RevisionState.PENDING,

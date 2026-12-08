@@ -55,6 +55,7 @@ data class DraftEdits(
     val manualOrder: Map<UUID, Int> = emptyMap(),
     val pins: Map<UUID, Instant> = emptyMap(),
     val removedTaskIds: Set<UUID> = emptySet(),
+    val deferDates: Map<UUID, LocalDate> = emptyMap(),
 )
 
 data class PlanRevision(

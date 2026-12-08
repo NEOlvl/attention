@@ -211,6 +211,10 @@ class UpdateDraftEdits(
             val task = tasksById[id] ?: throw PlanException(PlanException.Code.ITEM_NOT_FOUND)
             if (task.durationMinutes == null) throw PlanException(PlanException.Code.INVALID_TRANSITION)
         }
+        edits.deferDates.forEach { (id, deferDate) ->
+            if (!tasksById.containsKey(id)) throw PlanException(PlanException.Code.ITEM_NOT_FOUND)
+            if (!deferDate.isAfter(current.date)) throw PlanException(PlanException.Code.INVALID_TRANSITION)
+        }
         val tasks = allIds.mapNotNull { tasksById[it] }
             .filter { !it.isCompleted && it.id !in edits.removedTaskIds }
         val fixedBlocks = edits.pins.mapNotNull { (id, start) ->
@@ -232,7 +236,11 @@ class UpdateDraftEdits(
                 fixedBlocks = fixedBlocks,
             ),
         )
-        val updated = current.copy(result = result, edits = edits, createdAt = clock.now())
+        val proposedIds = result.proposedToMove.map { it.taskId }.toSet()
+        val normalizedEdits = edits.copy(
+            deferDates = edits.deferDates.filterKeys { it in proposedIds },
+        )
+        val updated = current.copy(result = result, edits = normalizedEdits, createdAt = clock.now())
         if (!planRepository.saveDraft(updated)) throw PlanException(PlanException.Code.STALE)
         return updated
     }
@@ -347,13 +355,13 @@ class AcceptPlanDraft(
             .mapNotNull { taskRepository.getById(it) }
             .associateBy { it.id }
         if (currentTasks.size != neededTaskIds.size) return AcceptResult.InvalidPlan
-        val updatedTasks = if (isAdaptation) {
-            revision.result.proposedToMove.associate { placement ->
-                val task = currentTasks[placement.taskId] ?: return AcceptResult.InvalidPlan
-                placement.taskId to task.copy(scheduledDate = null, updatedAt = now)
-            }
-        } else {
-            emptyMap()
+        val proposedIds = revision.result.proposedToMove.map { it.taskId }.toSet()
+        if (!revision.edits.deferDates.keys.all { it in proposedIds }) return AcceptResult.InvalidPlan
+        val updatedTasks = revision.result.proposedToMove.associate { placement ->
+            val task = currentTasks[placement.taskId] ?: return AcceptResult.InvalidPlan
+            val deferDate = revision.edits.deferDates[placement.taskId]
+            if (deferDate != null && !deferDate.isAfter(revision.date)) return AcceptResult.InvalidPlan
+            placement.taskId to task.copy(scheduledDate = deferDate, updatedAt = now)
         }
         val removedItemTaskIds = if (isAdaptation) {
             revision.edits.removedTaskIds.intersect(existingUnmarked.keys)
@@ -430,7 +438,7 @@ class AcceptPlanDraft(
                     manualPosition = previous.manualPosition,
                     pinned = previous.pinned,
                     outcome = PlanItemOutcome.DEFERRED,
-                    deferredToDate = null,
+                    deferredToDate = edits.deferDates[placement.taskId],
                 ),
             )
         }

@@ -248,6 +248,18 @@ class TodayViewModel(
         applyEdits { it.copy(removedTaskIds = it.removedTaskIds - taskId) }
     }
 
+    fun setDraftDeferDate(taskId: UUID, deferDate: LocalDate?) {
+        applyEdits {
+            it.copy(
+                deferDates = if (deferDate == null) {
+                    it.deferDates - taskId
+                } else {
+                    it.deferDates + (taskId to deferDate)
+                },
+            )
+        }
+    }
+
     private fun applyEdits(transform: (DraftEdits) -> DraftEdits) {
         val draft = _state.value.day?.draft ?: return
         val edits = transform(draft.edits)

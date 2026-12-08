@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
@@ -152,6 +153,7 @@ fun TodayRoute(
                     onEditTime = viewModel::setPinTime,
                     onRemove = viewModel::removeFromDraft,
                     onRestore = viewModel::restoreToDraft,
+                    onEditDeferDate = viewModel::setDraftDeferDate,
                 )
                 day?.plan != null -> PlanContent(
                     day = day,
@@ -241,8 +243,10 @@ private fun DraftContent(
     onEditTime: (UUID, java.time.LocalTime) -> Unit,
     onRemove: (UUID) -> Unit,
     onRestore: (UUID) -> Unit,
+    onEditDeferDate: (UUID, LocalDate?) -> Unit,
 ) {
     var timeEditTarget by remember { mutableStateOf<UUID?>(null) }
+    var deferEditTarget by remember { mutableStateOf<UUID?>(null) }
     val isAdaptation = draft.trigger != RevisionTrigger.INITIAL
     Text(
         text = stringResource(
@@ -306,6 +310,8 @@ private fun DraftContent(
         onTogglePin = onTogglePin,
         onEditTime = { timeEditTarget = it },
         onRemove = onRemove,
+        deferDates = draft.edits.deferDates,
+        onEditDeferDate = { deferEditTarget = it },
     )
     if (draft.edits.removedTaskIds.isNotEmpty()) {
         Text(stringResource(R.string.today_removed_title), style = MaterialTheme.typography.titleSmall)
@@ -339,6 +345,17 @@ private fun DraftContent(
                 timeEditTarget = null
             },
             onDismiss = { timeEditTarget = null },
+        )
+    }
+    deferEditTarget?.let { target ->
+        DraftDeferDateDialog(
+            planDate = draft.date,
+            initialDate = draft.edits.deferDates[target],
+            onConfirm = { deferDate ->
+                onEditDeferDate(target, deferDate)
+                deferEditTarget = null
+            },
+            onDismiss = { deferEditTarget = null },
         )
     }
 }
@@ -706,6 +723,68 @@ private fun DeferDialog(
     )
 }
 
+@Composable
+private fun DraftDeferDateDialog(
+    planDate: LocalDate,
+    initialDate: LocalDate?,
+    onConfirm: (LocalDate?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val formatter = DateTimeFormatter.ofPattern("dd.MM.uuuu")
+    var dateInput by rememberSaveable { mutableStateOf(initialDate?.format(formatter).orEmpty()) }
+    var showError by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.today_draft_defer_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.today_draft_defer_message))
+                OutlinedTextField(
+                    value = dateInput,
+                    onValueChange = {
+                        dateInput = it
+                        showError = false
+                    },
+                    label = { Text(stringResource(R.string.task_due_date_hint)) },
+                    isError = showError,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("draft_defer_date_input"),
+                )
+                if (showError) {
+                    Text(
+                        text = stringResource(R.string.today_defer_date_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val parsed = parseDeferDate(dateInput, planDate)
+                    if (dateInput.isBlank() || parsed != null) {
+                        onConfirm(parsed)
+                    } else {
+                        showError = true
+                    }
+                },
+                modifier = Modifier.testTag("draft_defer_confirm"),
+            ) {
+                Text(stringResource(R.string.today_draft_defer_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
 private fun parseDeferDate(input: String, planDate: LocalDate): LocalDate? {
     if (input.isBlank()) return null
     val parsed = runCatching {
@@ -726,8 +805,11 @@ private fun PlanResultContent(
     onTogglePin: ((UUID) -> Unit)? = null,
     onEditTime: ((UUID) -> Unit)? = null,
     onRemove: ((UUID) -> Unit)? = null,
+    deferDates: Map<UUID, LocalDate> = emptyMap(),
+    onEditDeferDate: ((UUID) -> Unit)? = null,
 ) {
     val formatter = DateTimeFormatter.ofPattern("HH:mm")
+    val dateFormatter = DateTimeFormatter.ofPattern("dd.MM.uuuu")
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
@@ -831,15 +913,47 @@ private fun PlanResultContent(
             items(result.proposedToMove, key = { "move_${it.taskId}" }) { placement ->
                 val title = tasks[placement.taskId]?.title
                     ?: stringResource(R.string.today_task_unavailable)
-                Text(
-                    text = stringResource(
-                        R.string.today_move_proposed_item,
-                        title,
-                        stringResource(placement.reason.textRes()),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val reason = stringResource(placement.reason.textRes())
+                val deferDate = deferDates[placement.taskId]
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = if (deferDate == null) {
+                                    stringResource(R.string.today_move_destination_inbox, reason)
+                                } else {
+                                    stringResource(
+                                        R.string.today_move_destination_date,
+                                        reason,
+                                        deferDate.format(dateFormatter),
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        onEditDeferDate?.let { editDate ->
+                            val chooseDateDescription = stringResource(
+                                R.string.today_move_choose_date_for,
+                                title,
+                            )
+                            TextButton(
+                                onClick = { editDate(placement.taskId) },
+                                modifier = Modifier
+                                    .semantics { contentDescription = chooseDateDescription }
+                                    .testTag("draft_defer_date_${placement.taskId}"),
+                            ) {
+                                Text(stringResource(R.string.today_move_choose_date))
+                            }
+                        }
+                    }
+                }
             }
         }
         if (result.conflicts.isNotEmpty()) {

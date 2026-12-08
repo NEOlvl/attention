@@ -181,6 +181,7 @@ private fun draftMetadataToJson(edits: DraftEdits, additionalTaskIds: Set<UUID>)
     .put("order", JSONObject(edits.manualOrder.mapKeys { it.key.toString() }))
     .put("pins", JSONObject(edits.pins.mapValues { it.value.toEpochMilli() }.mapKeys { it.key.toString() }))
     .put("removed", JSONArray(edits.removedTaskIds.map { it.toString() }))
+    .put("deferDates", JSONObject(edits.deferDates.mapValues { it.value.toString() }.mapKeys { it.key.toString() }))
     .put("additional", JSONArray(additionalTaskIds.map { it.toString() }))
     .toString()
 
@@ -195,11 +196,19 @@ private fun draftMetadataFromJson(json: String): DraftMetadata {
     val removed = root.optJSONArray("removed")?.let { arr ->
         List(arr.length()) { UUID.fromString(arr.getString(it)) }.toSet()
     }.orEmpty()
+    val deferDates = root.optJSONObject("deferDates")?.let { obj ->
+        obj.keys().asSequence().associate { UUID.fromString(it) to LocalDate.parse(obj.getString(it)) }
+    }.orEmpty()
     val additional = root.optJSONArray("additional")?.let { arr ->
         List(arr.length()) { UUID.fromString(arr.getString(it)) }.toSet()
     }.orEmpty()
     return DraftMetadata(
-        edits = DraftEdits(manualOrder = order, pins = pins, removedTaskIds = removed),
+        edits = DraftEdits(
+            manualOrder = order,
+            pins = pins,
+            removedTaskIds = removed,
+            deferDates = deferDates,
+        ),
         additionalTaskIds = additional,
     )
 }

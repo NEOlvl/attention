@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -335,6 +336,70 @@ class MainActivityTest {
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText(activeTitle, substring = true).fetchSemanticsNodes().isNotEmpty() &&
                 composeTestRule.onAllNodesWithText(terminalTitle, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun draftDeferDateSelectionIsAppliedOnAccept() {
+        val clock = launchApp()
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val today = container.today
+        val zone = container.zoneId
+        val suffix = System.currentTimeMillis()
+        val largeTitle = "Большое $suffix"
+        val smallTitle = "Малое $suffix"
+        clock.instant = today.atTime(8, 0).atZone(zone).toInstant()
+        val largeId = runBlocking {
+            val large = container.createTask(TaskInput(title = largeTitle, durationMinutes = 600))
+            val small = container.createTask(TaskInput(title = smallTitle, durationMinutes = 60))
+            val initial = container.createPlanDraft(today, setOf(large.id, small.id), emptyMap())
+            if (container.acceptPlanDraft(initial.id) != AcceptResult.Accepted) {
+                error("initial plan was not accepted")
+            }
+            large.id
+        }
+        clock.instant = today.atTime(10, 15).atZone(zone).toInstant()
+        val targetDate = today.plusDays(2)
+        val targetInput = targetDate.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"))
+
+        composeTestRule.onNodeWithTag("nav_plan").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("manual_reschedule").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Добавить дела в пересборку?").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("confirm_manual_reschedule").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Предпросмотр пересборки дня").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("draft_defer_date_$largeId").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Куда перенести задачу?").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("draft_defer_date_input").performTextInput(targetInput)
+        composeTestRule.onNodeWithTag("draft_defer_confirm").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Будет перенесена на $targetInput", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithText("Принять").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("План на сегодня").fetchSemanticsNodes().isNotEmpty()
+        }
+        runBlocking {
+            val plan = container.planRepository.getPlan(today) ?: error("plan missing")
+            val item = container.planRepository.getItems(plan.id).firstOrNull { it.taskId == largeId }
+                ?: error("large item missing")
+            if (item.outcome != PlanItemOutcome.DEFERRED || item.deferredToDate != targetDate) {
+                error("defer date was not applied to plan item")
+            }
+            if (container.getTask(largeId)?.scheduledDate != targetDate) {
+                error("defer date was not applied to task")
+            }
         }
     }
 

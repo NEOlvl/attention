@@ -333,6 +333,108 @@ class PlanUseCasesTest {
     }
 
     @Test
+    fun `accepted adaptation applies chosen future defer date atomically`() = runTest {
+        val large = addTask("Too large", duration = 600)
+        val small = addTask("Small", duration = 60)
+        val initial = createDraft(selected = setOf(large.id, small.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        val targetDate = date.plusDays(2)
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE)
+        assertEquals(PlanningReason.NO_CAPACITY, adaptation.result.proposedToMove.firstOrNull { it.taskId == large.id }?.reason)
+        val edited = updateEdits(
+            date,
+            adaptation.edits.copy(deferDates = mapOf(large.id to targetDate)),
+        )
+
+        assertEquals(AcceptResult.Accepted, acceptDraft(edited.id))
+        val items = planRepository.getItems(plan.id).associateBy { it.taskId }
+        assertEquals(PlanItemOutcome.DEFERRED, items[large.id]?.outcome)
+        assertEquals(targetDate, items[large.id]?.deferredToDate)
+        assertEquals(targetDate, tasks[large.id]?.scheduledDate)
+        assertEquals(PlanItemOutcome.UNMARKED, items[small.id]?.outcome)
+    }
+
+    @Test
+    fun `draft defer date must be after plan date`() = runTest {
+        val large = addTask("Too large", duration = 600)
+        val small = addTask("Small", duration = 60)
+        val initial = createDraft(selected = setOf(large.id, small.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE)
+        val failure = runCatching {
+            updateEdits(
+                date,
+                adaptation.edits.copy(deferDates = mapOf(large.id to date)),
+            )
+        }
+
+        assertEquals(PlanException.Code.INVALID_TRANSITION, (failure.exceptionOrNull() as? PlanException)?.code)
+        assertEquals(emptyMap<UUID, LocalDate>(), planRepository.getDraft(date)?.edits?.deferDates)
+    }
+
+    @Test
+    fun `removing proposed task clears its draft defer date`() = runTest {
+        val large = addTask("Too large", duration = 600)
+        val small = addTask("Small", duration = 60)
+        val initial = createDraft(selected = setOf(large.id, small.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+
+        clock.now = Instant.parse("2026-12-07T07:15:00Z")
+        val adaptation = createAdaptation(RevisionTrigger.MANUAL_RESCHEDULE)
+        updateEdits(
+            date,
+            adaptation.edits.copy(deferDates = mapOf(large.id to date.plusDays(1))),
+        )
+        val removed = updateEdits(
+            date,
+            adaptation.edits.copy(
+                removedTaskIds = setOf(large.id),
+                deferDates = mapOf(large.id to date.plusDays(1)),
+            ),
+        )
+
+        assertEquals(emptyMap<UUID, LocalDate>(), removed.edits.deferDates)
+    }
+
+    @Test
+    fun `accepted initial draft applies chosen date to overflow task without creating outcome`() = runTest {
+        val overflow = addTask("Overflow", duration = 900)
+        val targetDate = date.plusDays(1)
+        val initial = createDraft(selected = setOf(overflow.id))
+        assertEquals(PlanningReason.NO_CAPACITY, initial.result.proposedToMove.singleOrNull()?.reason)
+        val edited = updateEdits(
+            date,
+            initial.edits.copy(deferDates = mapOf(overflow.id to targetDate)),
+        )
+
+        assertEquals(AcceptResult.Accepted, acceptDraft(edited.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        assertTrue(planRepository.getItems(plan.id).none { it.taskId == overflow.id })
+        assertEquals(targetDate, tasks[overflow.id]?.scheduledDate)
+    }
+
+    @Test
+    fun `accepted initial draft without chosen date returns overflow task to inbox without date`() = runTest {
+        val overflow = addTask("Overflow", duration = 900)
+        tasks[overflow.id] = tasks.getValue(overflow.id).copy(scheduledDate = date)
+        val initial = createDraft(selected = setOf(overflow.id))
+        assertEquals(PlanningReason.NO_CAPACITY, initial.result.proposedToMove.singleOrNull()?.reason)
+
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val plan = planRepository.getPlan(date)
+        requireNotNull(plan)
+        assertTrue(planRepository.getItems(plan.id).none { it.taskId == overflow.id })
+        assertNull(tasks[overflow.id]?.scheduledDate)
+    }
+
+    @Test
     fun `adaptation accept is stale after outcome changes and does not rewrite plan`() = runTest {
         val active = addTask("Active", duration = 60)
         val initial = createDraft(selected = setOf(active.id))

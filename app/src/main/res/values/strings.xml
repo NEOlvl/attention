@@ -56,7 +56,13 @@
     <string name="today_without_time_short">Без времени</string>
     <string name="today_without_time">Без времени: %1$d</string>
     <string name="today_move_proposed">Предложено перенести: %1$d</string>
-    <string name="today_move_proposed_item">%1$s — %2$s. По умолчанию вернётся во входящие без даты.</string>
+    <string name="today_move_destination_inbox">%1$s. Без выбора даты вернётся во входящие.</string>
+    <string name="today_move_destination_date">%1$s. Будет перенесена на %2$s.</string>
+    <string name="today_move_choose_date">Выбрать дату</string>
+    <string name="today_move_choose_date_for">Выбрать дату переноса: %1$s</string>
+    <string name="today_draft_defer_title">Куда перенести задачу?</string>
+    <string name="today_draft_defer_message">Оставь дату пустой — задача вернётся во входящие без даты. Или укажи будущую дату: она применится только после «Принять».</string>
+    <string name="today_draft_defer_confirm">Сохранить</string>
     <string name="today_reason_no_duration">Нет длительности</string>
     <string name="today_reason_no_capacity">Нет места</string>
     <string name="today_reason_due_missed">После срока</string>
@@ -82,7 +88,7 @@
     <string name="today_unmark">Снять отметку</string>
     <string name="today_defer_title">Перенести задачу?</string>
     <string name="today_defer_message">Задача будет отмечена как перенесённая в сегодняшнем плане. Оставьте дату пустой, чтобы вернуть её во входящие без даты, или укажите будущую дату.</string>
-    <string name="today_defer_date_error">Введите будущую дату в формате ДД.ММ.ГГГГ или оставьте поле пустым</string>
+    <string name="today_defer_date_error">Введи будущую дату в формате ДД.ММ.ГГГГ или оставь поле пустым</string>
     <string name="today_defer_confirm">Перенести</string>
     <string name="today_message_outcome">Отметка сохранена</string>
     <string name="today_message_outcome_failed">Не удалось сохранить отметку</string>
