@@ -57,6 +57,11 @@ class RoomPlanRepository(
             .map(DailyPlanEntity::toDomain)
             .filter { it.windowEnd.isAfter(start) }
 
+    override suspend fun activePlanAt(instant: Instant): DailyPlan? =
+        dao.getPlansNotEnded(instant.toEpochMilli())
+            .map(DailyPlanEntity::toDomain)
+            .firstOrNull { plan -> instant.atZone(plan.zoneId).toLocalDate() == plan.date }
+
     override suspend fun inputVersion(): Long = dao.getMeta(INPUT_VERSION) ?: 0L
 
     override suspend fun settingsVersion(): Long = dao.getMeta(SETTINGS_VERSION_META_KEY) ?: 0L

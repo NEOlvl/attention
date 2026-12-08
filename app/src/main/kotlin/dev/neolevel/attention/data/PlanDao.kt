@@ -2,7 +2,6 @@ package dev.neolevel.attention.data
 
 import androidx.room.Dao
 import androidx.room.Query
-import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -38,11 +37,20 @@ interface PlanDao {
     @Query("SELECT * FROM daily_plans WHERE windowStartEpochMillis < :end AND windowEndEpochMillis > :start")
     suspend fun getPlansOverlapping(start: Long, end: Long): List<DailyPlanEntity>
 
+    @Query("SELECT * FROM daily_plans WHERE windowEndEpochMillis > :instant ORDER BY windowStartEpochMillis")
+    suspend fun getPlansNotEnded(instant: Long): List<DailyPlanEntity>
+
     @Query("SELECT value FROM app_meta WHERE key = :key")
     suspend fun getMeta(key: String): Long?
 
     @Query("SELECT value FROM app_meta WHERE key = :key")
     fun observeMeta(key: String): Flow<Long?>
+
+    @Query("SELECT value FROM app_settings WHERE key = :key")
+    suspend fun getSetting(key: String): String?
+
+    @Query("SELECT value FROM app_settings WHERE key = :key")
+    fun observeSetting(key: String): Flow<String?>
 
     @Upsert
     suspend fun upsertPlan(plan: DailyPlanEntity)
@@ -65,6 +73,9 @@ interface PlanDao {
     @Upsert
     suspend fun upsertMeta(meta: AppMetaEntity)
 
-    @Transaction
-    suspend fun <T> inTransaction(block: suspend () -> T): T = block()
+    @Query("UPDATE app_meta SET value = value + 1 WHERE `key` = :key")
+    suspend fun incrementMeta(key: String): Int
+
+    @Upsert
+    suspend fun upsertSetting(setting: AppSettingEntity)
 }

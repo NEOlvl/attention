@@ -92,6 +92,12 @@ data class AppMetaEntity(
     val value: Long,
 )
 
+@Entity(tableName = "app_settings")
+data class AppSettingEntity(
+    @androidx.room.PrimaryKey val key: String,
+    val value: String,
+)
+
 fun DailyPlanEntity.toDomain(): DailyPlan = DailyPlan(
     id = PlanId(UUID.fromString(id)),
     date = LocalDate.parse(date),

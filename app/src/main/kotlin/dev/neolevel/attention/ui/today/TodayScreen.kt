@@ -32,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,12 +75,16 @@ import java.util.UUID
 fun TodayRoute(
     container: AppContainer,
 ) {
+    val effectiveDate by produceState<LocalDate?>(initialValue = null) {
+        value = container.effectiveToday()
+    }
+    val date = effectiveDate ?: return
     val viewModel: TodayViewModel = viewModel(
-        key = "today",
+        key = "today-$date",
         factory = viewModelFactory {
             initializer {
                 TodayViewModel(
-                    date = container.today,
+                    date = date,
                     observePlanDay = { container.observePlanDay(it) },
                     createPlanDraft = { d, selected, order ->
                         container.createPlanDraft(d, selected, order)
@@ -144,7 +149,7 @@ fun TodayRoute(
                     draft = day.draft,
                     currentItems = day.items,
                     tasks = state.tasksById,
-                    zoneId = container.zoneId,
+                    zoneId = day.draft?.zoneId ?: container.zoneId,
                     onMoveUp = viewModel::moveUp,
                     onMoveDown = viewModel::moveDown,
                     onAccept = viewModel::acceptDraft,
@@ -163,7 +168,7 @@ fun TodayRoute(
                     },
                     selectingAdditionalTasks = state.selectingAdditionalTasks,
                     selectedAdditionalTaskIds = state.selectedAdditionalTaskIds,
-                    zoneId = container.zoneId,
+                    zoneId = day.plan?.zoneId ?: container.zoneId,
                     planDate = day.plan.date,
                     onOutcome = viewModel::setOutcome,
                     onLateWakeup = { viewModel.createAdaptationDraft(RevisionTrigger.LATE_WAKEUP) },

@@ -61,6 +61,18 @@ class ObservePlanDay(
     }
 }
 
+class ResolveEffectiveToday(
+    private val planRepository: PlanRepository,
+    private val clock: Clock,
+    private val timeZone: suspend () -> ZoneId,
+) {
+    suspend operator fun invoke(): LocalDate {
+        val instant = clock.now()
+        return planRepository.activePlanAt(instant)?.date
+            ?: instant.atZone(timeZone()).toLocalDate()
+    }
+}
+
 class CreatePlanDraft(
     private val planRepository: PlanRepository,
     private val taskRepository: TaskRepository,
@@ -68,6 +80,7 @@ class CreatePlanDraft(
     private val clock: Clock,
     private val idGenerator: IdGenerator,
     private val zoneId: ZoneId,
+    private val timeZone: suspend () -> ZoneId = { zoneId },
     private val dayWindow: suspend () -> DayWindow = { DayWindow.DEFAULT },
 ) {
     suspend operator fun invoke(
@@ -83,12 +96,13 @@ class CreatePlanDraft(
         }
         val inputVersion = planRepository.inputVersion()
         val settingsVersion = planRepository.settingsVersion()
+        val configuredZone = timeZone()
         val configured = dayWindow()
         val start = LocalTime.of(configured.startMinuteOfDay / 60, configured.startMinuteOfDay % 60)
         val end = LocalTime.of(configured.endMinuteOfDay / 60, configured.endMinuteOfDay % 60)
-        val window = PlanningWindow(date, start, end, zoneId)
-        val windowStart = date.atTime(window.start).atZone(zoneId).toInstant()
-        val windowEnd = date.atTime(window.end).atZone(zoneId).toInstant()
+        val window = PlanningWindow(date, start, end, configuredZone)
+        val windowStart = date.atTime(window.start).atZone(configuredZone).toInstant()
+        val windowEnd = date.atTime(window.end).atZone(configuredZone).toInstant()
         if (!windowStart.isBefore(windowEnd)) throw PlanException(PlanException.Code.WINDOW_INVALID)
         val overlapping = planRepository.activePlansOverlapping(windowStart, windowEnd, existingPlan?.id)
             .filter { it.windowEnd.isAfter(now) }
@@ -108,7 +122,7 @@ class CreatePlanDraft(
             id = RevisionId(idGenerator.newId()),
             planId = existingPlan?.id ?: PlanId(idGenerator.newId()),
             date = date,
-            zoneId = zoneId,
+            zoneId = configuredZone,
             windowStart = windowStart,
             windowEnd = windowEnd,
             trigger = RevisionTrigger.INITIAL,

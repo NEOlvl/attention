@@ -49,6 +49,30 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun timeZonePersistsAndBumpsPlannerSettingsVersion() = runTest {
+        val zone = java.time.ZoneId.of("America/New_York")
+        val before = database.planDao().getMeta("settings_version") ?: 0L
+
+        settings.setTimeZone(zone)
+
+        assertEquals(zone, settings.currentTimeZone())
+        assertEquals(zone, settings.observeTimeZone().first())
+        assertEquals(before + 1, database.planDao().getMeta("settings_version"))
+    }
+
+    @Test
+    fun unchangedTimeZoneDoesNotBumpPlannerSettingsVersion() = runTest {
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        settings.setTimeZone(zone)
+        val version = database.planDao().getMeta("settings_version")
+
+        settings.setTimeZone(zone)
+
+        assertEquals(version, database.planDao().getMeta("settings_version"))
+        assertEquals(zone, settings.currentTimeZone())
+    }
+
+    @Test
     fun unchangedDayWindowDoesNotBumpPlannerSettingsVersion() = runTest {
         val window = DayWindow(10 * 60, 18 * 60)
         settings.setDayWindow(window)

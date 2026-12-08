@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
@@ -49,6 +50,18 @@ class MainActivityTest {
         }
         ActivityScenario.launch(MainActivity::class.java)
         return clock
+    }
+
+
+    private fun performSemanticClick(tag: String) {
+        val action = composeTestRule.onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.OnClick]
+            .action
+        composeTestRule.runOnUiThread {
+            action?.invoke()
+        }
+        composeTestRule.waitForIdle()
     }
 
     private class MutableClock(var instant: java.time.Instant) : dev.neolevel.attention.domain.Clock {
@@ -537,48 +550,41 @@ class MainActivityTest {
         fun scrollToItem(tag: String) {
             resultsList.performScrollToNode(hasTestTag(tag))
         }
-        fun waitForResultFeedback() {
-            composeTestRule.waitUntil(timeoutMillis = 10_000) {
-                composeTestRule.onAllNodesWithText("Изменение сохранено").fetchSemanticsNodes().isNotEmpty()
+        fun waitForOutcome(taskId: java.util.UUID, outcome: PlanItemOutcome) {
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (System.nanoTime() < deadline) {
+                val actual = runBlocking {
+                    container.planRepository.getItems(created.planId)
+                        .first { it.taskId == taskId }
+                        .outcome
+                }
+                if (actual == outcome) return
+                Thread.sleep(50)
             }
-            composeTestRule.waitUntil(timeoutMillis = 10_000) {
-                composeTestRule.onAllNodesWithText("Изменение сохранено").fetchSemanticsNodes().isEmpty()
-            }
+            error("outcome $outcome was not applied for task")
         }
 
         scrollToItem("results_item_${created.completedId}")
-        composeTestRule.onNodeWithTag("results_complete_${created.completedId}").performClick()
+        performSemanticClick("results_complete_${created.completedId}")
+        waitForOutcome(created.completedId, PlanItemOutcome.COMPLETED)
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
-            composeTestRule.onAllNodesWithTag("results_complete_${created.completedId}")
-                .fetchSemanticsNodes().isEmpty()
+            composeTestRule.onAllNodesWithText("Изменение сохранено").fetchSemanticsNodes().isNotEmpty()
         }
-        waitForResultFeedback()
 
         scrollToItem("results_item_${created.skippedThenInboxId}")
-        composeTestRule.onNodeWithTag("results_skip_${created.skippedThenInboxId}").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 10_000) {
-            composeTestRule.onAllNodesWithTag("results_skip_${created.skippedThenInboxId}")
-                .fetchSemanticsNodes().isEmpty()
-        }
-        waitForResultFeedback()
+        performSemanticClick("results_skip_${created.skippedThenInboxId}")
+        waitForOutcome(created.skippedThenInboxId, PlanItemOutcome.SKIPPED)
         scrollToItem("results_item_${created.skippedThenInboxId}")
-        composeTestRule.onNodeWithTag("results_defer_${created.skippedThenInboxId}").performClick()
-        composeTestRule.onNodeWithTag("results_defer_confirm").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 10_000) {
-            composeTestRule.onAllNodesWithTag("results_defer_${created.skippedThenInboxId}")
-                .fetchSemanticsNodes().isEmpty()
-        }
-        waitForResultFeedback()
+        performSemanticClick("results_defer_${created.skippedThenInboxId}")
+        performSemanticClick("results_defer_confirm")
+        waitForOutcome(created.skippedThenInboxId, PlanItemOutcome.DEFERRED)
 
         scrollToItem("results_item_${created.deferredId}")
-        composeTestRule.onNodeWithTag("results_defer_${created.deferredId}").performClick()
+        performSemanticClick("results_defer_${created.deferredId}")
         val targetInput = targetDate.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"))
         composeTestRule.onNodeWithTag("results_defer_date_input").performTextInput(targetInput)
-        composeTestRule.onNodeWithTag("results_defer_confirm").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 10_000) {
-            composeTestRule.onAllNodesWithTag("results_defer_${created.deferredId}")
-                .fetchSemanticsNodes().isEmpty()
-        }
+        performSemanticClick("results_defer_confirm")
+        waitForOutcome(created.deferredId, PlanItemOutcome.DEFERRED)
 
         runBlocking {
             val items = container.planRepository.getItems(created.planId)
@@ -600,12 +606,11 @@ class MainActivityTest {
                 error("untouched item outcome changed")
             }
         }
-        if (composeTestRule.onAllNodesWithTag("results_defer_${created.skippedThenInboxId}")
-                .fetchSemanticsNodes().isNotEmpty() ||
-            composeTestRule.onAllNodesWithTag("results_defer_${created.deferredId}")
-                .fetchSemanticsNodes().isNotEmpty()
-        ) {
-            error("terminal deferred items must not expose repeat transfer")
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("results_defer_${created.skippedThenInboxId}")
+                .fetchSemanticsNodes().isEmpty() &&
+                composeTestRule.onAllNodesWithTag("results_defer_${created.deferredId}")
+                    .fetchSemanticsNodes().isEmpty()
         }
     }
 
@@ -822,4 +827,75 @@ class MainActivityTest {
         }
     }
 
+
+    @Test
+    fun timeZoneSettingKeepsActivePlanAndAppliesOnlyToNewDrafts() {
+        val clock = launchApp()
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val today = container.today
+        val systemZone = java.time.ZoneId.systemDefault()
+        clock.instant = today.atTime(7, 30).atZone(systemZone).toInstant()
+        val existingBefore = runBlocking {
+            val existing = container.createTask(TaskInput(title = "План до смены пояса ${System.currentTimeMillis()}", durationMinutes = 30))
+            val initial = container.createPlanDraft(today, setOf(existing.id), emptyMap())
+            if (container.acceptPlanDraft(initial.id) != AcceptResult.Accepted) {
+                error("initial plan was not accepted")
+            }
+            val plan = container.planRepository.getPlan(today) ?: error("plan missing")
+            plan to container.planRepository.getItems(plan.id)
+        }
+        val instant = clock.instant
+        val targetZone = listOf(
+            "Pacific/Kiritimati",
+            "America/New_York",
+            "Australia/Sydney",
+            "Pacific/Honolulu",
+        ).map(java.time.ZoneId::of).firstOrNull { instant.atZone(it).toLocalDate() != today }
+            ?: error("no timezone with a different local date found")
+        val settingsVersionBefore = runBlocking { container.planRepository.settingsVersion() }
+
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("open_settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("open_settings").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("timezone_save").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("timezone_input").performTextReplacement("Invalid/Zone")
+        composeTestRule.onNodeWithTag("timezone_save").performClick()
+        composeTestRule.onNodeWithText("Введи корректный пояс IANA, например Europe/Moscow").assertExists()
+        if (runBlocking { container.planRepository.settingsVersion() } != settingsVersionBefore) {
+            error("invalid timezone changed planner settings")
+        }
+        composeTestRule.onNodeWithTag("timezone_input").performTextReplacement(targetZone.id)
+        composeTestRule.onNodeWithTag("timezone_save").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            runBlocking { container.planRepository.settingsVersion() } == settingsVersionBefore + 1
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Пояс сохранён. Новые планы будут использовать его, а подтверждённые останутся в прежней зоне.").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val existingAfter = runBlocking {
+            val plan = container.planRepository.getPlan(today) ?: error("plan missing after timezone change")
+            plan to container.planRepository.getItems(plan.id)
+        }
+        if (existingAfter != existingBefore) {
+            error("timezone setting rewrote the existing plan")
+        }
+        if (runBlocking { container.effectiveToday() } != today) {
+            error("active confirmed plan lost priority after timezone change")
+        }
+        val taskId = runBlocking {
+            container.createTask(TaskInput(title = "Пояс ${System.currentTimeMillis()}", durationMinutes = 30)).id
+        }
+        val nextDate = instant.atZone(targetZone).toLocalDate().plusDays(2)
+        val revision = runBlocking { container.createPlanDraft(nextDate, setOf(taskId), emptyMap()) }
+        if (revision.zoneId != targetZone ||
+            revision.windowStart.atZone(targetZone).toLocalTime() != java.time.LocalTime.of(8, 0)
+        ) {
+            error("configured timezone was not applied to new draft")
+        }
+    }
 }

@@ -42,6 +42,7 @@ import dev.neolevel.attention.domain.settings.DayWindow
 import dev.neolevel.attention.domain.settings.ThemePreference
 import dev.neolevel.attention.ui.theme.AppCard
 import dev.neolevel.attention.ui.theme.SecondaryPillButton
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -56,12 +57,17 @@ fun SettingsRoute(
         .collectAsState(initial = ThemePreference.SYSTEM)
     val dayWindow by container.observeDayWindow()
         .collectAsState(initial = null)
+    val timeZone by container.observeTimeZone()
+        .collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     SettingsScreen(
         theme = theme,
         dayWindow = dayWindow,
+        timeZone = timeZone,
+        deviceZoneId = ZoneId.systemDefault(),
         onSelectTheme = { scope.launch { container.setThemePreference(it) } },
         onSaveDayWindow = { container.setDayWindow(it) },
+        onSaveTimeZone = { container.setTimeZone(it) },
         onClose = onClose,
         modifier = modifier,
     )
@@ -72,8 +78,11 @@ fun SettingsRoute(
 fun SettingsScreen(
     theme: ThemePreference,
     dayWindow: DayWindow?,
+    timeZone: ZoneId?,
+    deviceZoneId: ZoneId,
     onSelectTheme: (ThemePreference) -> Unit,
     onSaveDayWindow: suspend (DayWindow) -> Unit,
+    onSaveTimeZone: suspend (ZoneId) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -81,16 +90,28 @@ fun SettingsScreen(
     var endInput by rememberSaveable { mutableStateOf("") }
     var windowError by rememberSaveable { mutableStateOf(false) }
     var windowInitialized by rememberSaveable { mutableStateOf(false) }
+    var zoneInput by rememberSaveable { mutableStateOf("") }
+    var zoneError by rememberSaveable { mutableStateOf(false) }
+    var zoneInitialized by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val windowSavedMessage = stringResource(R.string.settings_window_saved)
     val windowSaveErrorMessage = stringResource(R.string.settings_window_save_error)
+    val zoneSavedMessage = stringResource(R.string.settings_timezone_saved)
+    val zoneSaveErrorMessage = stringResource(R.string.settings_timezone_save_error)
     LaunchedEffect(dayWindow) {
         val loaded = dayWindow
         if (!windowInitialized && loaded != null) {
             startInput = minuteText(loaded.startMinuteOfDay)
             endInput = minuteText(loaded.endMinuteOfDay)
             windowInitialized = true
+        }
+    }
+    LaunchedEffect(timeZone) {
+        val loaded = timeZone
+        if (!zoneInitialized && loaded != null) {
+            zoneInput = loaded.id
+            zoneInitialized = true
         }
     }
     Scaffold(
@@ -133,6 +154,51 @@ fun SettingsScreen(
                             Text(stringResource(preference.labelRes()), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
+                }
+            }
+            Text(stringResource(R.string.settings_timezone_title), style = MaterialTheme.typography.titleMedium)
+            AppCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = zoneInput,
+                        onValueChange = { zoneInput = it; zoneError = false },
+                        label = { Text(stringResource(R.string.settings_timezone_label)) },
+                        singleLine = true,
+                        isError = zoneError,
+                        modifier = Modifier.fillMaxWidth().testTag("timezone_input"),
+                    )
+                    if (zoneError) {
+                        Text(
+                            stringResource(R.string.settings_timezone_error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    SecondaryPillButton(
+                        text = stringResource(R.string.settings_timezone_device, deviceZoneId.id),
+                        onClick = { zoneInput = deviceZoneId.id; zoneError = false },
+                        modifier = Modifier.testTag("timezone_device"),
+                    )
+                    SecondaryPillButton(
+                        text = stringResource(R.string.settings_timezone_save),
+                        onClick = {
+                            val parsed = parseZoneId(zoneInput)
+                            if (parsed == null) {
+                                zoneError = true
+                            } else {
+                                scope.launch {
+                                    try {
+                                        onSaveTimeZone(parsed)
+                                        snackbarHostState.showSnackbar(zoneSavedMessage)
+                                    } catch (error: Exception) {
+                                        if (error is CancellationException) throw error
+                                        snackbarHostState.showSnackbar(zoneSaveErrorMessage)
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("timezone_save"),
+                    )
                 }
             }
             Text(stringResource(R.string.settings_window_title), style = MaterialTheme.typography.titleMedium)
@@ -186,6 +252,9 @@ fun SettingsScreen(
         }
     }
 }
+
+private fun parseZoneId(input: String): ZoneId? =
+    runCatching { ZoneId.of(input.trim()) }.getOrNull()
 
 private fun minuteText(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
 

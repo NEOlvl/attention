@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -164,10 +166,14 @@ private fun TaskCard(
                 TextButton(onClick = onEdit) {
                     Text(stringResource(R.string.task_edit))
                 }
-                IconButton(onClick = onDelete) {
+                val deleteDescription = stringResource(R.string.task_delete)
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.semantics { contentDescription = deleteDescription },
+                ) {
                     Icon(
                         Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.task_delete),
+                        contentDescription = null,
                     )
                 }
             }

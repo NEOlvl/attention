@@ -22,6 +22,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,12 +61,16 @@ fun ResultsRoute(
     container: AppContainer,
     modifier: Modifier = Modifier,
 ) {
+    val effectiveDate by produceState<LocalDate?>(initialValue = null) {
+        value = container.effectiveToday()
+    }
+    val date = effectiveDate ?: return
     val viewModel: ResultsViewModel = viewModel(
-        key = "results",
+        key = "results-$date",
         factory = viewModelFactory {
             initializer {
                 ResultsViewModel(
-                    date = container.today,
+                    date = date,
                     observePlanDay = { container.observePlanDay(it) },
                     loadTask = { container.getTask(it) },
                     setOutcome = { planId, taskId, outcome, deferredToDate ->
@@ -81,7 +86,7 @@ fun ResultsRoute(
     }
     ResultsScreen(
         state = state,
-        zoneId = container.zoneId,
+        zoneId = state.plan?.zoneId ?: container.zoneId,
         onSelectDate = viewModel::selectDate,
         onApplyOutcome = viewModel::applyOutcome,
         onConsumeMessage = viewModel::consumeMessage,

@@ -295,6 +295,11 @@ class SetPlanItemOutcomeTest {
         override suspend fun getRevision(id: RevisionId): PlanRevision? = null
         override suspend fun activePlansOverlapping(start: Instant, end: Instant, excludeId: PlanId?): List<DailyPlan> =
             emptyList()
+        override suspend fun activePlanAt(instant: Instant): DailyPlan? =
+            plan?.takeIf {
+                it.windowEnd > instant && instant.atZone(it.zoneId).toLocalDate() == it.date
+            }
+
         override suspend fun inputVersion(): Long = 0
         override suspend fun settingsVersion(): Long = 0
         override suspend fun saveDraft(revision: PlanRevision): Boolean = true

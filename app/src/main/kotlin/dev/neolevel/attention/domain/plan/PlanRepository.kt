@@ -16,6 +16,7 @@ interface PlanRepository {
     suspend fun getDraft(date: LocalDate): PlanRevision?
     suspend fun getRevision(id: RevisionId): PlanRevision?
     suspend fun activePlansOverlapping(start: Instant, end: Instant, excludeId: PlanId?): List<DailyPlan>
+    suspend fun activePlanAt(instant: Instant): DailyPlan?
     suspend fun inputVersion(): Long
     suspend fun settingsVersion(): Long
     suspend fun saveDraft(revision: PlanRevision): Boolean

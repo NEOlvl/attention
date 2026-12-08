@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -75,12 +76,13 @@ class DashboardViewModel(
                 .filter { it.start != null && it.end != null }
                 .sortedBy { it.start }
                 .firstOrNull { it.end!!.isAfter(now()) }
+            val displayZone = day.plan?.zoneId ?: zoneId
             val next = upcoming?.let { item ->
                 val title = loadTask(item.taskId)?.title ?: return@let null
                 NextBlock(
                     title = title,
-                    startText = item.start!!.atZone(zoneId).format(timeFormatter),
-                    endText = item.end!!.atZone(zoneId).format(timeFormatter),
+                    startText = item.start!!.atZone(displayZone).format(timeFormatter),
+                    endText = item.end!!.atZone(displayZone).format(timeFormatter),
                 )
             }
             DashboardState(
@@ -102,12 +104,16 @@ fun DashboardRoute(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val effectiveDate by produceState<LocalDate?>(initialValue = null) {
+        value = container.effectiveToday()
+    }
+    val date = effectiveDate ?: return
     val viewModel: DashboardViewModel = viewModel(
-        key = "dashboard",
+        key = "dashboard-$date",
         factory = viewModelFactory {
             initializer {
                 DashboardViewModel(
-                    date = container.today,
+                    date = date,
                     observePlanDay = container.observePlanDay,
                     loadTask = { container.getTask(it) },
                     now = { container.now() },

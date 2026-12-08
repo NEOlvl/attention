@@ -141,6 +141,13 @@
     <string name="settings_theme_system">Как в системе</string>
     <string name="settings_theme_light">Светлая</string>
     <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_timezone_title">Часовой пояс для новых планов</string>
+    <string name="settings_timezone_label">Пояс IANA, например Europe/Moscow</string>
+    <string name="settings_timezone_error">Введи корректный пояс IANA, например Europe/Moscow</string>
+    <string name="settings_timezone_device">Использовать пояс устройства: %1$s</string>
+    <string name="settings_timezone_save">Сохранить пояс</string>
+    <string name="settings_timezone_saved">Пояс сохранён. Новые планы будут использовать его, а подтверждённые останутся в прежней зоне.</string>
+    <string name="settings_timezone_save_error">Не удалось сохранить пояс; изменения не записаны.</string>
     <string name="settings_window_title">Окно дня для новых планов</string>
     <string name="settings_window_start">Начало, ЧЧ:ММ</string>
     <string name="settings_window_end">Конец, ЧЧ:ММ</string>

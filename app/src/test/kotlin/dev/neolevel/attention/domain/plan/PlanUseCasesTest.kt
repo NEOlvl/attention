@@ -121,13 +121,82 @@ class PlanUseCasesTest {
     fun `initial draft uses configured day window`() = runTest {
         val task = addTask("Window", duration = 60)
         val window = dev.neolevel.attention.domain.settings.DayWindow(9 * 60, 13 * 60 + 30)
-        val revision = CreatePlanDraft(planRepository, taskRepository, planner, clock, ids, zone, { window })(
+        val revision = CreatePlanDraft(planRepository, taskRepository, planner, clock, ids, zone, { zone }, { window })(
             date,
             setOf(task.id),
         )
 
         assertEquals(java.time.LocalTime.of(9, 0), revision.windowStart.atZone(zone).toLocalTime())
         assertEquals(java.time.LocalTime.of(13, 30), revision.windowEnd.atZone(zone).toLocalTime())
+    }
+
+    @Test
+    fun `initial draft uses configured time zone`() = runTest {
+        val task = addTask("Zone", duration = 60)
+        val configuredZone = ZoneId.of("America/New_York")
+        val revision = CreatePlanDraft(
+            planRepository,
+            taskRepository,
+            planner,
+            clock,
+            ids,
+            zone,
+            { configuredZone },
+            { dev.neolevel.attention.domain.settings.DayWindow.DEFAULT },
+        )(date, setOf(task.id))
+
+        assertEquals(configuredZone, revision.zoneId)
+        assertEquals(java.time.LocalTime.of(8, 0), revision.windowStart.atZone(configuredZone).toLocalTime())
+    }
+
+    @Test
+    fun `effective today keeps confirmed plan before window start when time zone differs`() = runTest {
+        val task = addTask("Before start")
+        val initial = createDraft(selected = setOf(task.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        clock.now = now.minusSeconds(30 * 60)
+
+        val resolved = ResolveEffectiveToday(planRepository, clock) { ZoneId.of("Pacific/Honolulu") }()
+
+        assertEquals(date, resolved)
+    }
+
+    @Test
+    fun `effective today is not captured by future confirmed plan`() = runTest {
+        val task = addTask("Future")
+        val futureDate = date.plusDays(1)
+        val future = CreatePlanDraft(planRepository, taskRepository, planner, clock, ids, zone)(
+            futureDate,
+            setOf(task.id),
+        )
+        assertEquals(AcceptResult.Accepted, acceptDraft(future.id))
+
+        val resolved = ResolveEffectiveToday(planRepository, clock) { zone }()
+
+        assertEquals(date, resolved)
+    }
+
+    @Test
+    fun `new window in another time zone cannot overlap unexpired confirmed window`() = runTest {
+        val task = addTask("Active")
+        val initial = createDraft(selected = setOf(task.id))
+        assertEquals(AcceptResult.Accepted, acceptDraft(initial.id))
+        val overlappingZone = ZoneId.of("Pacific/Kiritimati")
+
+        val result = runCatching {
+            CreatePlanDraft(
+                planRepository,
+                taskRepository,
+                planner,
+                clock,
+                ids,
+                zone,
+                { overlappingZone },
+                { dev.neolevel.attention.domain.settings.DayWindow.DEFAULT },
+            )(date.plusDays(1), setOf(task.id))
+        }.exceptionOrNull()
+
+        assertEquals(PlanException.Code.PLAN_ALREADY_ACTIVE, (result as? PlanException)?.code)
     }
 
     @Test
@@ -746,6 +815,11 @@ class PlanUseCasesTest {
             end: Instant,
             excludeId: PlanId?,
         ): List<DailyPlan> = listOfNotNull(plan).filter { it.id != excludeId && it.windowStart < end && it.windowEnd > start }
+
+        override suspend fun activePlanAt(instant: Instant): DailyPlan? =
+            plan?.takeIf {
+                it.windowEnd > instant && instant.atZone(it.zoneId).toLocalDate() == it.date
+            }
 
         override suspend fun inputVersion(): Long = inputVersionProvider()
         override suspend fun settingsVersion(): Long = settingsVersion

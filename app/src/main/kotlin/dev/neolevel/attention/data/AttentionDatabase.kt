@@ -10,8 +10,9 @@ import androidx.room.RoomDatabase
         PlanItemEntity::class,
         PlanRevisionEntity::class,
         AppMetaEntity::class,
+        AppSettingEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AttentionDatabase : RoomDatabase() {

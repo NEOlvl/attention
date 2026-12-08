@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.neolevel.attention.data.AttentionDatabase
 import dev.neolevel.attention.data.MIGRATION_1_2
 import dev.neolevel.attention.data.MIGRATION_2_3
+import dev.neolevel.attention.data.MIGRATION_3_4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -30,7 +31,7 @@ class MigrationTest {
     )
 
     @Test
-    fun migrate1To3PreservesTasksAndCreatesPlanTables() {
+    fun migrate1To4PreservesTasksAndCreatesPlanTables() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.deleteDatabase(dbName)
         val v1 = context.openOrCreateDatabase(dbName, Context.MODE_PRIVATE, null)
@@ -71,7 +72,7 @@ class MigrationTest {
         v1.close()
 
         val migrated = Room.databaseBuilder(context, AttentionDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
@@ -84,7 +85,7 @@ class MigrationTest {
                 assertTrue(c.moveToFirst())
                 assertEquals("Сохранённая задача", c.getString(0))
             }
-            listOf("daily_plans", "plan_items", "plan_revisions", "app_meta").forEach { table ->
+            listOf("daily_plans", "plan_items", "plan_revisions", "app_meta", "app_settings").forEach { table ->
                 val tables = migrated.openHelper.readableDatabase.query(
                     "SELECT name FROM sqlite_master WHERE type='table' AND name='$table'",
                     emptyArray(),

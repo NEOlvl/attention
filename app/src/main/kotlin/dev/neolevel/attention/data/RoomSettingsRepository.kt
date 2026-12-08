@@ -4,12 +4,14 @@ import androidx.room.withTransaction
 import dev.neolevel.attention.domain.settings.DayWindow
 import dev.neolevel.attention.domain.settings.SettingsRepository
 import dev.neolevel.attention.domain.settings.ThemePreference
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private const val THEME_PREFERENCE_KEY = "themePreference"
 private const val DAY_WINDOW_START_KEY = "dayWindowStartMinute"
 private const val DAY_WINDOW_END_KEY = "dayWindowEndMinute"
+private const val TIME_ZONE_KEY = "timeZoneId"
 
 class RoomSettingsRepository(
     private val database: AttentionDatabase,
@@ -17,6 +19,10 @@ class RoomSettingsRepository(
     private val dao = database.planDao()
     suspend fun currentDayWindow(): DayWindow = database.withTransaction {
         readDayWindow()
+    }
+
+    suspend fun currentTimeZone(): ZoneId = database.withTransaction {
+        readTimeZone()
     }
     override fun observeThemePreference(): Flow<ThemePreference> =
         dao.observeMeta(THEME_PREFERENCE_KEY).map(ThemePreference::fromStored)
@@ -39,7 +45,17 @@ class RoomSettingsRepository(
         if (readDayWindow() == window) return@withTransaction
         dao.upsertMeta(AppMetaEntity(DAY_WINDOW_START_KEY, window.startMinuteOfDay.toLong()))
         dao.upsertMeta(AppMetaEntity(DAY_WINDOW_END_KEY, window.endMinuteOfDay.toLong()))
-        dao.upsertMeta(AppMetaEntity(SETTINGS_VERSION_META_KEY, (dao.getMeta(SETTINGS_VERSION_META_KEY) ?: 0L) + 1))
+        bumpSettingsVersion()
+    }
+
+    override fun observeTimeZone(): Flow<ZoneId> =
+        dao.observeSetting(TIME_ZONE_KEY).map { stored -> parseZone(stored) ?: ZoneId.systemDefault() }
+
+    override suspend fun setTimeZone(zoneId: ZoneId) = database.withTransaction {
+        val stored = dao.getSetting(TIME_ZONE_KEY)?.let(::parseZone)
+        if (stored == zoneId) return@withTransaction
+        dao.upsertSetting(AppSettingEntity(TIME_ZONE_KEY, zoneId.id))
+        bumpSettingsVersion()
     }
 
     private suspend fun readDayWindow(): DayWindow {
@@ -47,6 +63,18 @@ class RoomSettingsRepository(
         val e = minuteOrNull(dao.getMeta(DAY_WINDOW_END_KEY)) ?: DayWindow.DEFAULT.endMinuteOfDay
         return if (s < e) DayWindow(s, e) else DayWindow.DEFAULT
     }
+
+    private suspend fun readTimeZone(): ZoneId =
+        dao.getSetting(TIME_ZONE_KEY)?.let(::parseZone) ?: ZoneId.systemDefault()
+
+    private suspend fun bumpSettingsVersion() {
+        if (dao.incrementMeta(SETTINGS_VERSION_META_KEY) == 0) {
+            dao.upsertMeta(AppMetaEntity(SETTINGS_VERSION_META_KEY, 1L))
+        }
+    }
+
+    private fun parseZone(value: String?): ZoneId? =
+        value?.let { runCatching { ZoneId.of(it) }.getOrNull() }
 
     private fun minuteOrNull(value: Long?): Int? =
         value?.takeIf { it in 0..1439 }?.toInt()

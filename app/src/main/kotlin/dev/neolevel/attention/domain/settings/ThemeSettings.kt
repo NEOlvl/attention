@@ -1,5 +1,6 @@
 package dev.neolevel.attention.domain.settings
 
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 
 enum class ThemePreference(val storedValue: Long) {
@@ -28,6 +29,8 @@ interface SettingsRepository {
     suspend fun setThemePreference(preference: ThemePreference)
     fun observeDayWindow(): Flow<DayWindow>
     suspend fun setDayWindow(window: DayWindow)
+    fun observeTimeZone(): Flow<ZoneId>
+    suspend fun setTimeZone(zoneId: ZoneId)
 }
 
 class SetThemePreference(
@@ -43,5 +46,13 @@ class SetDayWindow(
 ) {
     suspend operator fun invoke(window: DayWindow) {
         settingsRepository.setDayWindow(window)
+    }
+}
+
+class SetTimeZone(
+    private val settingsRepository: SettingsRepository,
+) {
+    suspend operator fun invoke(zoneId: ZoneId) {
+        settingsRepository.setTimeZone(zoneId)
     }
 }

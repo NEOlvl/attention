@@ -77,3 +77,16 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("ALTER TABLE `plan_revisions` ADD COLUMN `editsJson` TEXT NOT NULL DEFAULT '{}'")
     }
 }
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `app_settings` (
+                `key` TEXT NOT NULL,
+                `value` TEXT NOT NULL,
+                PRIMARY KEY(`key`)
+            )
+            """.trimIndent(),
+        )
+    }
+}

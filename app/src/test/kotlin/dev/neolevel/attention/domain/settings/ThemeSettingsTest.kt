@@ -29,6 +29,14 @@ class ThemeSettingsTest {
     }
 
     @Test
+    fun `set time zone stores selected zone`() = runTest {
+        val repository = FakeSettingsRepository()
+        val zone = java.time.ZoneId.of("America/New_York")
+        SetTimeZone(repository)(zone)
+        assertEquals(zone, repository.zoneFlow.value)
+    }
+
+    @Test
     fun `day window rejects invalid bounds`() {
         listOf(
             -1 to 60,
@@ -52,6 +60,7 @@ class ThemeSettingsTest {
     private class FakeSettingsRepository : SettingsRepository {
         val flow = MutableStateFlow(ThemePreference.SYSTEM)
         val windowFlow = MutableStateFlow(DayWindow.DEFAULT)
+        val zoneFlow = MutableStateFlow(java.time.ZoneId.systemDefault())
         override fun observeThemePreference(): Flow<ThemePreference> = flow
         override suspend fun setThemePreference(preference: ThemePreference) {
             flow.value = preference
@@ -59,6 +68,10 @@ class ThemeSettingsTest {
         override fun observeDayWindow(): Flow<DayWindow> = windowFlow
         override suspend fun setDayWindow(window: DayWindow) {
             windowFlow.value = window
+        }
+        override fun observeTimeZone(): Flow<java.time.ZoneId> = zoneFlow
+        override suspend fun setTimeZone(zoneId: java.time.ZoneId) {
+            zoneFlow.value = zoneId
         }
     }
 }
