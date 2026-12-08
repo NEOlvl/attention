@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +42,7 @@ import dev.neolevel.attention.R
 import dev.neolevel.attention.domain.settings.DayWindow
 import dev.neolevel.attention.domain.settings.ThemePreference
 import dev.neolevel.attention.ui.theme.AppCard
+import dev.neolevel.attention.ui.theme.DestructiveQuietAction
 import dev.neolevel.attention.ui.theme.SecondaryPillButton
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
@@ -68,6 +70,7 @@ fun SettingsRoute(
         onSelectTheme = { scope.launch { container.setThemePreference(it) } },
         onSaveDayWindow = { container.setDayWindow(it) },
         onSaveTimeZone = { container.setTimeZone(it) },
+        onResetLocalData = { container.resetLocalData() },
         onClose = onClose,
         modifier = modifier,
     )
@@ -83,6 +86,7 @@ fun SettingsScreen(
     onSelectTheme: (ThemePreference) -> Unit,
     onSaveDayWindow: suspend (DayWindow) -> Unit,
     onSaveTimeZone: suspend (ZoneId) -> Unit,
+    onResetLocalData: suspend () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,12 +97,15 @@ fun SettingsScreen(
     var zoneInput by rememberSaveable { mutableStateOf("") }
     var zoneError by rememberSaveable { mutableStateOf(false) }
     var zoneInitialized by rememberSaveable { mutableStateOf(false) }
+    var resetDialogOpen by rememberSaveable { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val windowSavedMessage = stringResource(R.string.settings_window_saved)
     val windowSaveErrorMessage = stringResource(R.string.settings_window_save_error)
     val zoneSavedMessage = stringResource(R.string.settings_timezone_saved)
     val zoneSaveErrorMessage = stringResource(R.string.settings_timezone_save_error)
+    val resetErrorMessage = stringResource(R.string.settings_reset_error)
     LaunchedEffect(dayWindow) {
         val loaded = dayWindow
         if (!windowInitialized && loaded != null) {
@@ -127,6 +134,7 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .testTag("settings_list")
                 .verticalScroll(rememberScrollState())
                 .padding(innerPadding)
                 .padding(16.dp),
@@ -249,7 +257,53 @@ fun SettingsScreen(
                     )
                 }
             }
+            Text(stringResource(R.string.settings_data_title), style = MaterialTheme.typography.titleMedium)
+            AppCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.settings_data_body), style = MaterialTheme.typography.bodyLarge)
+                    DestructiveQuietAction(
+                        text = stringResource(R.string.settings_reset_action),
+                        onClick = { resetDialogOpen = true },
+                        modifier = Modifier.testTag("reset_data_open"),
+                    )
+                }
+            }
         }
+    }
+    if (resetDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!resetting) resetDialogOpen = false },
+            title = { Text(stringResource(R.string.settings_reset_title)) },
+            text = { Text(stringResource(R.string.settings_reset_message)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !resetting,
+                    onClick = {
+                        if (!resetting) {
+                            resetting = true
+                            scope.launch {
+                                try {
+                                    onResetLocalData()
+                                } catch (error: Exception) {
+                                    if (error is CancellationException) throw error
+                                    resetting = false
+                                    resetDialogOpen = false
+                                    snackbarHostState.showSnackbar(resetErrorMessage)
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("reset_data_confirm"),
+                ) { Text(stringResource(R.string.settings_reset_confirm)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { resetDialogOpen = false },
+                    enabled = !resetting,
+                    modifier = Modifier.testTag("reset_data_cancel"),
+                ) { Text(stringResource(R.string.settings_reset_cancel)) }
+            },
+        )
     }
 }
 

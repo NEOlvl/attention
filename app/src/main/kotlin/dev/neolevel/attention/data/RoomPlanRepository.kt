@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 internal const val SETTINGS_VERSION_META_KEY = "settings_version"
+internal const val INPUT_VERSION_META_KEY = "input_version"
 
 class RoomPlanRepository(
     private val database: AttentionDatabase,
@@ -62,7 +63,7 @@ class RoomPlanRepository(
             .map(DailyPlanEntity::toDomain)
             .firstOrNull { plan -> instant.atZone(plan.zoneId).toLocalDate() == plan.date }
 
-    override suspend fun inputVersion(): Long = dao.getMeta(INPUT_VERSION) ?: 0L
+    override suspend fun inputVersion(): Long = dao.getMeta(INPUT_VERSION_META_KEY) ?: 0L
 
     override suspend fun settingsVersion(): Long = dao.getMeta(SETTINGS_VERSION_META_KEY) ?: 0L
 
@@ -99,7 +100,7 @@ class RoomPlanRepository(
         if (stored.id != revision.id || stored.date != revision.date) return@withTransaction AcceptResult.Stale
         if (stored.inputVersion != expectedInputVersion) return@withTransaction AcceptResult.Stale
         if (stored.settingsVersion != expectedSettingsVersion) return@withTransaction AcceptResult.Stale
-        if ((dao.getMeta(INPUT_VERSION) ?: 0L) != stored.inputVersion) return@withTransaction AcceptResult.Stale
+        if ((dao.getMeta(INPUT_VERSION_META_KEY) ?: 0L) != stored.inputVersion) return@withTransaction AcceptResult.Stale
         if ((dao.getMeta(SETTINGS_VERSION_META_KEY) ?: 0L) != stored.settingsVersion) {
             return@withTransaction AcceptResult.Stale
         }
@@ -224,8 +225,4 @@ class RoomPlanRepository(
 
     private fun maxOf(first: Instant, second: Instant): Instant =
         if (first.isAfter(second)) first else second
-
-    private companion object {
-        const val INPUT_VERSION = "input_version"
-    }
 }

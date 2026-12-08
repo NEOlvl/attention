@@ -66,6 +66,12 @@ fun AttentionApp(
     when (onboardingCompleted) {
         null -> return
         false -> {
+            LaunchedEffect(Unit) {
+                settingsOpen = false
+                editorOpen = false
+                editorTaskId = null
+                tabName = AppTab.TODAY.name
+            }
             OnboardingRoute(container = container)
             return
         }

@@ -70,6 +70,23 @@ class ThemeSettingsTest {
         assertEquals(1439, window.endMinuteOfDay)
     }
 
+    @Test
+    fun `reset local data delegates to repository`() = runTest {
+        val repository = FakeLocalDataResetRepository()
+
+        ResetLocalData(repository)()
+
+        assertEquals(1, repository.resetCalls)
+    }
+
+    private class FakeLocalDataResetRepository : LocalDataResetRepository {
+        var resetCalls = 0
+
+        override suspend fun resetAll() {
+            resetCalls += 1
+        }
+    }
+
     private class FakeSettingsRepository : SettingsRepository {
         val flow = MutableStateFlow(ThemePreference.SYSTEM)
         val windowFlow = MutableStateFlow(DayWindow.DEFAULT)

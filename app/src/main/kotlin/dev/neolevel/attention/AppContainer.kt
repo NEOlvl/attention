@@ -8,6 +8,7 @@ import dev.neolevel.attention.data.AttentionDatabase
 import dev.neolevel.attention.data.AttentionDatabaseCallback
 import dev.neolevel.attention.data.MIGRATION_1_2
 import dev.neolevel.attention.data.MIGRATION_3_4
+import dev.neolevel.attention.data.RoomLocalDataResetRepository
 import dev.neolevel.attention.data.RoomPlanRepository
 import dev.neolevel.attention.data.RoomSettingsRepository
 import dev.neolevel.attention.data.RoomTaskRepository
@@ -85,6 +86,7 @@ class AppContainer(
     val setTimeZone = dev.neolevel.attention.domain.settings.SetTimeZone(settingsRepository)
     val observeOnboardingCompleted = settingsRepository::observeOnboardingCompleted
     val completeOnboarding = dev.neolevel.attention.domain.settings.CompleteOnboarding(settingsRepository)
+    val resetLocalData = dev.neolevel.attention.domain.settings.ResetLocalData(RoomLocalDataResetRepository(database))
 
     suspend fun getTask(id: java.util.UUID) = taskRepository.getById(id)
 

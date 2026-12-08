@@ -25,12 +25,26 @@ import dev.neolevel.attention.domain.plan.PlanItemOutcome
 import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+
+private data class ResetSeed(
+    val taskId: java.util.UUID,
+    val revisionId: dev.neolevel.attention.domain.plan.RevisionId,
+    val planId: dev.neolevel.attention.domain.plan.PlanId,
+    val planDate: java.time.LocalDate,
+)
 
 class MainActivityTest {
     @get:Rule
     val composeTestRule = createEmptyComposeRule()
+
+    @After
+    fun closeActivityScenario() {
+        activityScenario?.close()
+        activityScenario = null
+    }
 
     private fun launchApp(showOnboarding: Boolean = false): MutableClock {
         val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
@@ -56,7 +70,12 @@ class MainActivityTest {
         } finally {
             executor.shutdown()
         }
-        ActivityScenario.launch(MainActivity::class.java)
+        activityScenario?.close()
+        activityScenario = ActivityScenario.launch(MainActivity::class.java)
+        val initialTag = if (showOnboarding) "onboarding_start" else "open_settings"
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag(initialTag).fetchSemanticsNodes().isNotEmpty()
+        }
         return clock
     }
 
@@ -956,4 +975,91 @@ class MainActivityTest {
         }
     }
 
+    @Test
+    fun resetLocalDataRequiresConfirmationAndReturnsToOnboarding() {
+        launchApp()
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val systemZone = java.time.ZoneId.systemDefault()
+        val customZone = if (systemZone.id == "America/New_York") {
+            java.time.ZoneId.of("Europe/Berlin")
+        } else {
+            java.time.ZoneId.of("America/New_York")
+        }
+        val customWindow = dev.neolevel.attention.domain.settings.DayWindow(9 * 60, 13 * 60 + 30)
+        val seeded = runBlocking {
+            val planDate = container.today
+            val task = container.createTask(TaskInput(title = "Сброс ${System.currentTimeMillis()}", durationMinutes = 30))
+            val draft = container.createPlanDraft(planDate, setOf(task.id), emptyMap())
+            if (container.acceptPlanDraft(draft.id) != AcceptResult.Accepted) {
+                error("seed plan was not accepted")
+            }
+            val plan = container.planRepository.getPlan(container.today) ?: error("seed plan missing")
+            container.setDayWindow(customWindow)
+            container.setTimeZone(customZone)
+            container.setThemePreference(dev.neolevel.attention.domain.settings.ThemePreference.DARK)
+            ResetSeed(task.id, draft.id, plan.id, planDate)
+        }
+        val taskId = seeded.taskId
+        val revisionId = seeded.revisionId
+        val planId = seeded.planId
+        val planDate = seeded.planDate
+
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("open_settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("open_settings").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("settings_list").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("reset_data_open"))
+        composeTestRule.onNodeWithTag("reset_data_open").performClick()
+        composeTestRule.onNodeWithText("Задачи, планы, черновики и настройки будут удалены без возможности восстановления. Это действие нельзя отменить.").assertExists()
+        composeTestRule.onNodeWithTag("reset_data_cancel").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithTag("reset_data_confirm").fetchSemanticsNodes().isEmpty()
+        }
+        runBlocking {
+            if (container.getTask(taskId) == null) error("cancelled reset deleted task")
+            if (container.planRepository.getPlan(planDate) == null) error("cancelled reset deleted plan")
+            if (container.observeDayWindow().first() != customWindow) error("cancelled reset changed window")
+            if (container.observeTimeZone().first() != customZone) error("cancelled reset changed timezone")
+        }
+
+        composeTestRule.onNodeWithTag("reset_data_open").performClick()
+        composeTestRule.onNodeWithTag("reset_data_confirm").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("onboarding_start").fetchSemanticsNodes().isNotEmpty()
+        }
+        runBlocking {
+            if (container.getTask(taskId) != null) error("confirmed reset left task")
+            if (container.planRepository.getPlan(planDate) != null) error("confirmed reset left plan")
+            if (container.planRepository.getItems(planId).isNotEmpty()) error("confirmed reset left plan items")
+            if (container.planRepository.getRevision(revisionId) != null) error("confirmed reset left revision")
+            if (container.observeDayWindow().first() != dev.neolevel.attention.domain.settings.DayWindow.DEFAULT) {
+                error("confirmed reset left custom window")
+            }
+            if (container.observeTimeZone().first() != systemZone) error("confirmed reset left custom timezone")
+            if (container.observeThemePreference().first() != dev.neolevel.attention.domain.settings.ThemePreference.SYSTEM) {
+                error("confirmed reset left custom theme")
+            }
+            if (container.observeOnboardingCompleted().first()) error("reset left onboarding completed")
+            if (container.planRepository.inputVersion() != 0L || container.planRepository.settingsVersion() != 0L) {
+                error("reset did not restore initial versions")
+            }
+        }
+
+        composeTestRule.onNodeWithTag("onboarding_list").performScrollToNode(hasTestTag("onboarding_start"))
+        composeTestRule.onNodeWithTag("onboarding_start").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("nav_inbox").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeTestRule.onAllNodesWithTag("settings_list").fetchSemanticsNodes().isNotEmpty()) {
+            error("post-reset onboarding returned to settings instead of the main shell")
+        }
+    }
+
+    private companion object {
+        var activityScenario: ActivityScenario<MainActivity>? = null
+    }
 }

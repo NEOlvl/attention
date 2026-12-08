@@ -60,6 +60,16 @@ class SetTimeZone(
 }
 
 
+interface LocalDataResetRepository {
+    suspend fun resetAll()
+}
+
+class ResetLocalData(
+    private val repository: LocalDataResetRepository,
+) {
+    suspend operator fun invoke() = repository.resetAll()
+}
+
 class CompleteOnboarding(
     private val settingsRepository: SettingsRepository,
 ) {

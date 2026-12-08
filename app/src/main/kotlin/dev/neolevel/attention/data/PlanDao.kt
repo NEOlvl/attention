@@ -78,4 +78,22 @@ interface PlanDao {
 
     @Upsert
     suspend fun upsertSetting(setting: AppSettingEntity)
+
+    @Query("DELETE FROM plan_revisions")
+    suspend fun deleteAllRevisions()
+
+    @Query("DELETE FROM plan_items")
+    suspend fun deleteAllPlanItems()
+
+    @Query("DELETE FROM daily_plans")
+    suspend fun deleteAllPlans()
+
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAllTasks()
+
+    @Query("DELETE FROM app_meta")
+    suspend fun deleteAllMeta()
+
+    @Query("DELETE FROM app_settings")
+    suspend fun deleteAllSettings()
 }
