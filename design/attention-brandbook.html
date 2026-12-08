@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Attention — брендбук и концепция приложения</title>
+<meta name="claude:search" content="Брендбук и визуальная концепция Android-приложения Attention для управления временем и вниманием. Страница с логотипом, цветами, типографикой, дизайн-системой и макетами экранов трёх стадий: MVP, цифровой шум, ИИ-помощник. Похоже на презентацию дизайн-агентства.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#F6F2EA;--sf:#fff;--tx:#1D2420;--mu:#6B746F;--pr:#2F6F5E;--ac:#E8A33D;--ln:#E3DDD0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121715;--sf:#1B2320;--tx:#EEF2EF;--mu:#97A39D;--pr:#7FC4AE;--ln:#2B3631}}
+:root[data-theme="dark"]{--bg:#121715;--sf:#1B2320;--tx:#EEF2EF;--mu:#97A39D;--pr:#7FC4AE;--ln:#2B3631}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font:400 16px/1.55 Manrope,system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:0 20px 80px}
+section{padding:56px 0;border-top:1px solid var(--ln)}
+h1{font-size:clamp(44px,9vw,84px);line-height:1;margin:12px 0;font-weight:800;letter-spacing:-.03em}
+h2{font-size:30px;margin:0 0 6px;font-weight:800;letter-spacing:-.02em}
+h3{font-size:17px;margin:0 0 4px}
+.k{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--pr);font-weight:800}
+.mu{color:var(--mu)}.g{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin-top:20px}
+.c{background:var(--sf);border:1px solid var(--ln);border-radius:20px;padding:18px}
+.sw{height:64px;border-radius:14px;margin-bottom:8px;border:1px solid var(--ln)}
+code{font:600 12px ui-monospace,monospace;color:var(--mu)}
+.row{display:flex;gap:28px;flex-wrap:wrap;margin-top:24px;overflow-x:auto;padding-bottom:10px}
+.cap{font-size:13px;font-weight:800;margin:10px 0 0;max-width:230px}.cap span{display:block;font-weight:400;color:var(--mu)}
+.tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 9px;border-radius:99px;background:var(--pr);color:#fff}
+.tag.s2{background:var(--ac);color:#3a2600}.tag.s3{background:#5B4B8A}
+/* phone */
+.ph{width:230px;height:470px;border-radius:34px;background:#F6F2EA;border:7px solid #151a18;position:relative;overflow:hidden;color:#1D2420;font-size:11px;line-height:1.35;flex:none;box-shadow:0 18px 40px #0003}
+.ph.dk{background:#121715;color:#EEF2EF}
+.sb{display:flex;justify-content:space-between;padding:8px 16px 2px;font-size:10px;font-weight:800}
+.pb{padding:6px 12px}
+.pc{background:#fff;border-radius:16px;padding:10px;margin-bottom:8px;box-shadow:0 1px 2px #0001}
+.dk .pc{background:#1B2320;box-shadow:none}
+.pt{font-size:19px;font-weight:800;letter-spacing:-.02em;line-height:1.15;margin:4px 0 8px}
+.m{color:#6B746F;font-size:10px}.dk .m{color:#97A39D}
+.bar{height:8px;border-radius:9px;background:#E3DDD0;overflow:hidden}.bar i{display:block;height:100%;background:#2F6F5E;border-radius:9px}
+.nav{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:#fff;padding:8px 4px 12px;font-size:9px;font-weight:800;border-radius:20px 20px 0 0}
+.dk .nav{background:#1B2320}.nav b{opacity:.45;font-weight:600}.nav .on{color:#2F6F5E;opacity:1}.dk .nav .on{color:#7FC4AE}
+.btn{background:#2F6F5E;color:#fff;border-radius:99px;text-align:center;padding:9px;font-weight:800;margin-top:6px}
+.btn.o{background:none;color:#2F6F5E;border:1.5px solid #2F6F5E}
+.tl{display:flex;gap:8px;margin-bottom:6px}.tl>.t{width:30px;color:#6B746F;font-size:9px;padding-top:3px}
+.bl{flex:1;border-radius:12px;padding:7px 9px;background:#DCEBE5;border-left:4px solid #2F6F5E}
+.bl.a{background:#FBEBCF;border-color:#E8A33D}.bl.p{background:#fff;border:1.5px dashed #6B746F}
+.fab{position:absolute;right:14px;bottom:58px;width:44px;height:44px;border-radius:16px;background:#E8A33D;color:#3a2600;font:800 24px/44px Manrope;text-align:center}
+.hb{display:flex;align-items:flex-end;gap:3px;height:46px}.hb i{flex:1;background:#E8A33D;border-radius:3px 3px 0 0}
+.chat{border-radius:14px;padding:8px 10px;margin-bottom:7px;max-width:88%}
+.u{background:#2F6F5E;color:#fff;margin-left:auto}.a2{background:#26312D}
+.why{border:1px dashed #7FC4AE;border-radius:12px;padding:7px;font-size:10px;color:#97A39D}
+.chip{display:inline-block;border:1.5px solid #E3DDD0;border-radius:99px;padding:3px 9px;margin:0 3px 4px 0;font-weight:800;font-size:10px}.chip.on{background:#2F6F5E;border-color:#2F6F5E;color:#fff}.tg{float:right;width:30px;height:17px;border-radius:9px;background:#2F6F5E;position:relative}.tg:after{content:"";position:absolute;right:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff}.tg.off{background:#C9C2B3}.tg.off:after{right:auto;left:2px}.ctr{text-align:center;padding-top:60px}.fl{display:flex;gap:6px;align-items:center}
+.flow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.flow span{background:var(--sf);border:1px solid var(--ln);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:600}
+</style></head><body><main>
+
+<section style="border:0;padding-top:70px">
+<svg width="84" height="84" viewBox="0 0 96 96" aria-label="Знак Attention"><circle cx="48" cy="48" r="38" fill="none" stroke="#2F6F5E" stroke-width="10" stroke-dasharray="190 49" stroke-linecap="round" transform="rotate(-50 48 48)"/><circle cx="48" cy="48" r="11" fill="#E8A33D"/></svg>
+<p class="k">Брендбук · визуальная концепция · v1</p>
+<h1>Attention</h1>
+<p style="font-size:22px;max-width:640px;margin:0">Управляй своим вниманием. Не позволяй внешнему шуму определять твой день.</p>
+<p class="mu">Android · Material 3 · Kotlin + Jetpack Compose. Страница показывает три стадии продукта и честно отделяет то, что входит в MVP, от будущих идей.</p>
+</section>
+
+<section><p class="k">01 · Философия и позиционирование</p><h2>Спокойный помощник, а не менеджер</h2>
+<div class="g">
+<div class="c"><h3>Человек решает</h3><span class="mu">Приложение предлагает план и объясняет его. Последнее слово всегда за пользователем.</span></div>
+<div class="c"><h3>Внимание — ресурс</h3><span class="mu">Не каждое отвлечение плохо. Attention помогает заметить границу, а не запрещает шум.</span></div>
+<div class="c"><h3>Без давления</h3><span class="mu">Нет красных провалов, оценок человека и агрессивных напоминаний.</span></div>
+<div class="c"><h3>Приватность по умолчанию</h3><span class="mu">MVP работает полностью на устройстве. Любой новый источник данных включается только осознанно.</span></div></div>
+<h3 style="margin-top:28px">Варианты слогана</h3>
+<div class="flow"><span>Управляй своим вниманием</span><span>Твой день — твои правила</span><span>Тише. Яснее. Твоё.</span><span>Главное — первым</span></div>
+<p class="mu">Рекомендуем: «Управляй своим вниманием» для бренда и «Тише. Яснее. Твоё.» для экранов приветствия.</p></section>
+
+<section><p class="k">02 · Логотип</p><h2>Кольцо с просветом и точка фокуса</h2>
+<p class="mu" style="max-width:640px">Идея: кольцо — окно внимания, разрыв — место, куда проникает внешний шум и где человек сам решает, что пускать. Точка в центре — то, что важно сейчас. Не глаз и не мишень.</p>
+<div class="g">
+<div class="c" style="background:#F6F2EA;text-align:center"><svg width="70" height="70" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#2F6F5E" stroke-width="10" stroke-dasharray="190 49" stroke-linecap="round" transform="rotate(-50 48 48)"/><circle cx="48" cy="48" r="11" fill="#E8A33D"/></svg><div class="m" style="color:#1D2420;font-weight:800">Светлый фон</div></div>
+<div class="c" style="background:#121715;text-align:center"><svg width="70" height="70" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#7FC4AE" stroke-width="10" stroke-dasharray="190 49" stroke-linecap="round" transform="rotate(-50 48 48)"/><circle cx="48" cy="48" r="11" fill="#E8A33D"/></svg><div style="color:#EEF2EF;font-size:12px;font-weight:800">Тёмный фон</div></div>
+<div class="c" style="background:#fff;text-align:center"><svg width="70" height="70" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#1D2420" stroke-width="10" stroke-dasharray="190 49" stroke-linecap="round" transform="rotate(-50 48 48)"/><circle cx="48" cy="48" r="11" fill="#1D2420"/></svg><div style="color:#1D2420;font-size:12px;font-weight:800">Монохром</div></div>
+<div class="c" style="display:grid;place-items:center"><svg width="84" height="84" viewBox="0 0 96 96"><rect width="96" height="96" rx="28" fill="#2F6F5E"/><circle cx="48" cy="48" r="26" fill="none" stroke="#F6F2EA" stroke-width="8" stroke-dasharray="130 34" stroke-linecap="round" transform="rotate(-50 48 48)"/><circle cx="48" cy="48" r="8" fill="#E8A33D"/></svg><div class="m">Иконка Android</div></div></div></section>
+
+<section><p class="k">03 · Три визуальных направления</p><h2>Сравнение и выбор</h2>
+<div class="g">
+<div class="c"><h3>A. Тёплая бумага ✓</h3><span class="mu">Песочный фон, шалфейный зелёный, янтарный акцент. Спокойно, по-человечески, не корпоративно. <b>Выбрано.</b></span></div>
+<div class="c"><h3>B. Холодный минимал</h3><span class="mu">Графит и электрический синий. Похоже на трекеры задач и выглядит безлично.</span></div>
+<div class="c"><h3>C. Мягкие градиенты</h3><span class="mu">Пастель и размытия. Красиво, но шумит — противоречит идее продукта.</span></div></div></section>
+
+<section><p class="k">04 · Цвет</p><h2>Цветовая система</h2>
+<div class="g">
+<div class="c"><div class="sw" style="background:#2F6F5E"></div><h3>Шалфей</h3><code>#2F6F5E · основной (тёмная #7FC4AE)</code></div>
+<div class="c"><div class="sw" style="background:#E8A33D"></div><h3>Янтарь</h3><code>#E8A33D · фокус, акцент</code></div>
+<div class="c"><div class="sw" style="background:#F6F2EA"></div><h3>Песок</h3><code>#F6F2EA · фон (тёмный #121715)</code></div>
+<div class="c"><div class="sw" style="background:#FFFFFF"></div><h3>Поверхность</h3><code>#FFFFFF (тёмная #1B2320)</code></div>
+<div class="c"><div class="sw" style="background:#1D2420"></div><h3>Текст</h3><code>#1D2420 / #6B746F · вторичный</code></div>
+<div class="c"><div class="sw" style="background:#DCEBE5"></div><h3>Мята</h3><code>#DCEBE5 · блоки плана</code></div>
+<div class="c"><div class="sw" style="background:#FBEBCF"></div><h3>Мёд</h3><code>#FBEBCF · закреплено, внимание</code></div>
+<div class="c"><div class="sw" style="background:#B5654A"></div><h3>Глина</h3><code>#B5654A · мягкая ошибка, вместо красного</code></div></div></section>
+
+<section><p class="k">05 · Типографика и UI</p><h2>Manrope + мягкие формы</h2>
+<div class="c" style="margin-top:16px"><div style="font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.1">Заголовок 28/34 ExtraBold</div><div>Основной текст 16/24 Regular. Подписи 12/16 SemiBold. <b style="font-size:26px;font-variant-numeric:tabular-nums">86 · 14:20 · 3 ч 40 мин</b> — числа с табличными цифрами.</div></div>
+<div class="g">
+<div class="c"><h3>Карточки</h3><span class="mu">Радиус 20 dp, без тяжёлых теней: тонкая обводка или elevation 1.</span></div>
+<div class="c"><h3>Кнопки</h3><span class="mu">Pill-форма, один главный акцент на экран. Тональные и контурные варианты.</span></div>
+<div class="c"><h3>Иконки</h3><span class="mu">Material Symbols Rounded, линия 2 dp, без заливок.</span></div>
+<div class="c"><h3>Анимация</h3><span class="mu">200–300 мс, мягкое замедление. Блоки плана плавно сдвигаются при пересборке. Без вспышек и вибрации.</span></div>
+<div class="c"><h3>Графики</h3><span class="mu">Одна янтарная серия на фоне нейтрального. Подписи рядом, не в легенде.</span></div></div></section>
+
+<section><p class="k">06 · Стадия 1 — MVP</p><h2>Локальный планировщик дня <span class="tag">MVP</span></h2>
+<p class="mu" style="max-width:660px">Только то, что реально делает MVP: задачи, приоритеты, автопланирование, ручные правки, пересборка и итоги. Без уведомлений, сервера и ИИ.</p>
+<div class="row">
+
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb">
+<div class="m">Вторник, 9 декабря</div><div class="pt">Доброе утро.<br>День реалистичен</div>
+<div class="pc"><div style="display:flex;justify-content:space-between"><b>План на день</b><span class="m">5 из 7 успеем</span></div><div class="bar" style="margin:8px 0"><i style="width:68%"></i></div><div class="m">Свободно 2 ч 10 мин из рабочего окна</div></div>
+<div class="pc" style="border-left:4px solid #E8A33D"><div class="m">Следующее · 10:30</div><b style="font-size:13px">Отчёт для клиента</b><div class="m">1 ч 30 мин · высокий приоритет</div></div>
+<div class="pc"><b>Дальше</b><div class="m" style="margin-top:4px">○ Созвон с командой · 12:00<br>○ Обед и прогулка · 13:00<br>○ Разбор почты · 15:30</div></div></div>
+<div class="fab">+</div><div class="nav"><span class="on">Сегодня</span><b>Задачи</b><b>План</b><b>Итоги</b></div></div>
+<p class="cap">Главный экран<span>За секунды: что дальше, реалистичен ли план, нужно ли менять.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb">
+<div class="pt">Предпросмотр плана</div>
+<div class="tl"><div class="t">10:30</div><div class="bl"><b>Отчёт для клиента</b><div class="m">1 ч 30 мин</div></div></div>
+<div class="tl"><div class="t">12:00</div><div class="bl a"><b>📌 Созвон с командой</b><div class="m">закреплено</div></div></div>
+<div class="tl"><div class="t">13:00</div><div class="bl"><b>Обед и прогулка</b><div class="m">45 мин</div></div></div>
+<div class="tl"><div class="t">15:30</div><div class="bl p"><b>Разбор почты</b><div class="m">черновик · потяни, чтобы переместить</div></div></div>
+<div class="pc" style="margin-top:8px;background:#FBEBCF"><b>Не поместилось: «Статья»</b><div class="m" style="color:#6a4a10">Нужно 2 ч, а свободного времени до вечера 1 ч 20 мин. Перенести на завтра?</div></div>
+<div class="btn">Принять план</div></div></div>
+<p class="cap">Черновик плана<span>Закрепление, перенос, возврат из черновика, объяснение «почему не влезло».</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>12:05</span><span>●●●</span></div><div class="pb">
+<div class="m">Сегодня ты начал позже</div><div class="pt">Подготовил обновлённый план</div>
+<div class="m">Было</div><div class="pc" style="opacity:.6"><s>8:00 Отчёт · 10:00 Статья · 12:00 Созвон</s></div>
+<div class="m">Стало</div>
+<div class="tl"><div class="t">12:10</div><div class="bl"><b>Отчёт для клиента</b><div class="m">сокращён до 1 ч</div></div></div>
+<div class="tl"><div class="t">14:00</div><div class="bl a"><b>Созвон</b><div class="m">осталось на месте</div></div></div>
+<div class="pc" style="margin-top:6px"><b>Что изменилось</b><div class="m">«Статью» перенёс на завтра: на неё не хватает времени. Всё остальное сохранил.</div></div>
+<div class="btn">Принять</div><div class="btn o">Изменить вручную</div></div></div>
+<p class="cap">Адаптация дня<span>Позднее пробуждение: сравнение «было / стало» и объяснение.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:30</span><span>●●●</span></div><div class="pb">
+<div class="pt">Итоги дня</div>
+<div class="pc"><div style="font-size:34px;font-weight:800;color:#2F6F5E;font-variant-numeric:tabular-nums">5 из 7</div><div class="m">задач сделано · 6 ч 20 мин в фокусе</div></div>
+<div class="pc"><b>Перенесено на завтра · 2</b><div class="m">Статья · Звонок в банк</div></div>
+<div class="pc"><b>Что поменялось в плане</b><div class="m">Старт сдвинулся на 2 часа, поэтому день пересобран один раз.</div></div>
+<div class="btn">Перенести на завтра</div><div class="m" style="text-align:center;margin-top:8px">История дней →</div></div></div>
+<p class="cap">Итоги дня<span>Без красного и оценок. Только факты и перенос.</span></p></div>
+
+</div></section>
+
+<section><p class="k">06б · Стадия 1 — MVP, продолжение</p><h2>Онбординг, задачи, пересборка, настройки <span class="tag">MVP</span></h2>
+<div class="row">
+<div><div class="ph"><div class="ctr"><svg width="72" height="72" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#2F6F5E" stroke-width="10" stroke-dasharray="190 49" stroke-linecap="round" transform="rotate(-50 48 48)"/><circle cx="48" cy="48" r="11" fill="#E8A33D"/></svg><div class="pt" style="font-size:26px;margin-top:14px">Attention</div><div class="m">Тише. Яснее. Твоё.</div></div><div class="pb" style="position:absolute;bottom:20px;left:0;right:0"><div class="btn">Начать</div><div class="m" style="text-align:center;margin-top:8px">Всё хранится только на твоём телефоне</div></div></div><p class="cap">Приветствие<span>Splash и первый экран.</span></p></div>
+<div><div class="ph"><div class="sb"><span>9:41</span><span>1 из 4</span></div><div class="pb"><div class="pt" style="margin-top:40px">Внимание — твой ресурс</div><div class="m" style="font-size:12px">Мы не заставляем делать больше. Мы помогаем увидеть, на что уходит день, и выбрать главное.</div><div class="pc" style="margin-top:18px"><b>Ты решаешь</b><div class="m">Attention предлагает план, но никогда не меняет его без твоего согласия.</div></div></div><div class="pb" style="position:absolute;bottom:20px;left:0;right:0"><div class="btn">Дальше</div></div></div><p class="cap">Философия<span>Принципы продукта простыми словами.</span></p></div>
+<div><div class="ph"><div class="sb"><span>9:41</span><span>3 из 4</span></div><div class="pb"><div class="pt">Твоё окно дня</div><div class="m">Когда ты готов заниматься задачами?</div><div class="pc" style="margin-top:10px"><div class="fl" style="justify-content:space-between"><span class="m">Начало</span><b style="font-size:20px">08:00</b></div></div><div class="pc"><div class="fl" style="justify-content:space-between"><span class="m">Конец</span><b style="font-size:20px">20:00</b></div></div><div class="pc"><b>Часовой пояс</b><div class="m">Самара, UTC+4 · определён автоматически</div></div></div><div class="pb" style="position:absolute;bottom:20px;left:0;right:0"><div class="btn">Сохранить</div></div></div><p class="cap">Рабочее окно<span>Планировщик не выйдет за эти рамки.</span></p></div>
+<div><div class="ph"><div class="sb"><span>9:41</span><span>4 из 4</span></div><div class="pb"><div class="pt">Приватность</div><div class="pc"><b>На устройстве</b><div class="m">Задачи и планы хранятся только в памяти телефона.</div></div><div class="pc"><b>Без аккаунта</b><div class="m">Регистрация не нужна. Данные можно экспортировать или стереть.</div></div><div class="pc"><b>Без слежки</b><div class="m">В этой версии приложение не читает уведомления и не ходит в сеть.</div></div></div><div class="pb" style="position:absolute;bottom:20px;left:0;right:0"><div class="btn">Всё понятно, начнём</div></div></div><p class="cap">Конфиденциальность<span>Финал онбординга.</span></p></div>
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt">Входящие · 7</div><div class="pc"><b>Отчёт для клиента</b><div class="m">до 18:00 · 1 ч 30 мин</div><span class="chip on" style="margin-top:5px">Высокий</span></div><div class="pc"><b>Статья в блог</b><div class="m">до пятницы · 2 ч</div><span class="chip" style="margin-top:5px">Средний</span></div><div class="pc"><b>Звонок в банк</b><div class="m">без срока · 15 мин</div><span class="chip" style="margin-top:5px">Низкий</span></div><div class="btn">Спланировать день</div></div><div class="fab">+</div><div class="nav"><b>Сегодня</b><span class="on">Задачи</span><b>План</b><b>Итоги</b></div></div><p class="cap">Список задач<span>Приоритет — мягкий ярлык, не красный флаг.</span></p></div>
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt">Новая задача</div><div class="pc"><div class="m">Название</div><b>Подготовить презентацию</b></div><div class="m">Приоритет</div><div><span class="chip">Низкий</span><span class="chip">Средний</span><span class="chip on">Высокий</span></div><div class="m">Срок</div><div class="pc"><b>Четверг, 11 декабря · 17:00</b></div><div class="m">Продолжительность</div><div><span class="chip">30 мин</span><span class="chip">1 ч</span><span class="chip on">2 ч</span><span class="chip">Своя</span></div><div class="btn">Сохранить</div></div></div><p class="cap">Создание и правка<span>Один экран для обоих действий; удаление — в подробностях.</span></p></div>
+<div><div class="ph"><div class="sb"><span>13:15</span><span>●●●</span></div><div class="pb"><div class="pt">План больше не подходит?</div><div class="m">Что случилось?</div><div class="pc" style="margin-top:8px;border:2px solid #2F6F5E"><b>Задача заняла больше времени</b></div><div class="pc"><b>Появилось срочное дело</b></div><div class="pc"><b>Мне нужен перерыв</b></div><div class="pc"><b>Просто хочу пересобрать</b></div><div class="m">Осталось 6 ч 45 мин в окне дня</div><div class="btn">Пересобрать остаток дня</div></div></div><p class="cap">Ручная пересборка<span>Причина, пересчёт, затем сравнение «было / стало».</span></p></div>
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt">Настройки</div><div class="pc"><b>Окно дня</b><div class="m">08:00 – 20:00</div></div><div class="pc"><b>Часовой пояс</b><div class="m">Авто · Самара</div></div><div class="pc"><b>Вечерний итог в 21:00</b><span class="tg"></span><div class="m">Одно тихое напоминание</div></div><div class="pc"><b>Тёмная тема</b><span class="tg off"></span><div class="m">Как в системе</div></div><div class="pc"><b>Данные</b><div class="m">Экспорт · Сброс · О приложении</div></div></div></div><p class="cap">Настройки<span>Коротко, без перегруза.</span></p></div>
+<div><div class="ph dk"><div class="sb"><span>22:10</span><span>●●●</span></div><div class="pb"><div class="m">Вторник, 9 декабря</div><div class="pt">План почти выполнен</div><div class="pc"><div class="fl" style="justify-content:space-between"><b>Сделано</b><span class="m">5 из 7</span></div><div class="bar" style="margin:8px 0;background:#2B3631"><i style="width:71%;background:#7FC4AE"></i></div><div class="m">Остальное можно перенести на утро</div></div><div class="pc" style="border-left:4px solid #E8A33D"><div class="m">Завтра первым</div><b>Статья в блог</b></div></div><div class="nav"><span class="on">Сегодня</span><b>Задачи</b><b>План</b><b>Итоги</b></div></div><p class="cap">Тёмная тема<span>Те же компоненты на угольном фоне.</span></p></div>
+</div></section>
+
+<section><p class="k">06в · Стадия 1 — MVP, планирование</p><h2>От списка задач к плану дня <span class="tag">MVP</span></h2>
+<p class="mu" style="max-width:660px">Расчёт идёт на устройстве и объясняет каждое решение. Пользователь может поправить любой блок или отказаться от плана целиком.</p>
+<div class="row">
+<div><div class="ph"><div class="sb"><span>9:45</span><span>●●●</span></div><div class="pb"><div class="pt">Что включить в план?</div><div class="m">Сегодня доступно 9 ч 30 мин</div>
+<div class="pc" style="margin-top:8px"><b>☑ Отчёт для клиента</b><div class="m">1 ч 30 мин · высокий</div></div>
+<div class="pc"><b>☑ Созвон с командой</b><div class="m">1 ч · закреплено на 12:00</div></div>
+<div class="pc"><b>☑ Статья в блог</b><div class="m">2 ч · до пятницы</div></div>
+<div class="pc"><b>☐ Звонок в банк</b><div class="m">15 мин · без срока</div></div>
+<div class="btn">Составить план · 3</div></div></div><p class="cap">Выбор задач<span>Пользователь сам решает, что попадёт в день.</span></p></div>
+
+<div><div class="ph"><div class="ctr" style="padding-top:130px"><svg width="64" height="64" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#2F6F5E" stroke-width="10" stroke-dasharray="150 89" stroke-linecap="round" transform="rotate(-50 48 48)"/><circle cx="48" cy="48" r="11" fill="#E8A33D"/></svg><div class="pt" style="margin-top:14px">Собираю план</div><div class="m" style="padding:0 24px">Учитываю сроки, приоритеты и закреплённые блоки</div></div></div><p class="cap">Расчёт<span>Короткий спокойный экран. Знак вращается медленно.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:46</span><span>●●●</span></div><div class="pb"><div class="pt">План готов</div>
+<div class="tl"><div class="t">10:00</div><div class="bl"><b>Статья в блог</b><div class="m">2 ч</div></div></div>
+<div class="tl"><div class="t">12:00</div><div class="bl a"><b>📌 Созвон</b><div class="m">1 ч</div></div></div>
+<div class="tl"><div class="t">14:00</div><div class="bl"><b>Отчёт для клиента</b><div class="m">1 ч 30 мин</div></div></div>
+<div class="pc" style="margin-top:8px"><b>Почему так</b><div class="m">Самое большое делаем утром, пока есть силы. Отчёт — после созвона, чтобы учесть его итоги.</div></div>
+<div class="btn">Принять план</div><div class="btn o">Отменить</div></div></div><p class="cap">Расписание дня<span>Временная шкала и объяснение порядка.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:48</span><span>●●●</span></div><div class="pb"><div class="pt">Изменить время</div><div class="m">Отчёт для клиента</div>
+<div class="pc" style="margin-top:8px"><div class="fl" style="justify-content:space-between"><span class="m">Начало</span><b style="font-size:22px">14:00</b></div></div>
+<div class="pc"><div class="fl" style="justify-content:space-between"><span class="m">Длительность</span><b style="font-size:22px">1 ч 30</b></div></div>
+<div class="pc"><b>📌 Закрепить время</b><span class="tg"></span><div class="m">План не будет двигать этот блок при пересборке</div></div>
+<div class="btn">Готово</div><div class="btn o">Убрать из черновика</div></div></div><p class="cap">Время и закрепление<span>Ручные правки блока, включая удаление из черновика.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:50</span><span>●●●</span></div><div class="pb"><div class="pt">Что-то не поместилось</div>
+<div class="pc" style="background:#FBEBCF"><b>Статья в блог · 2 ч</b><div class="m" style="color:#6a4a10">Закреплённый созвон делит день на два окна: 1 ч 20 мин и 40 мин. Целого окна на 2 часа нет.</div></div>
+<div class="m">Что можно сделать</div>
+<div class="pc"><b>Разбить на два блока</b><div class="m">1 ч + 1 ч</div></div>
+<div class="pc"><b>Перенести на завтра</b><div class="m">Утро свободно</div></div>
+<div class="pc"><b>Открепить созвон</b><div class="m">Сдвинуть на 13:00</div></div></div></div><p class="cap">Конфликт<span>Объяснение причины и три варианта. Без красных ошибок.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:52</span><span>●●●</span></div><div class="pb"><div class="pt">Черновик</div>
+<div class="pc" style="border-left:4px solid #2F6F5E"><b>Отчёт для клиента</b><div class="m">14:00 · 1 ч 30 мин</div></div>
+<div class="m" style="margin-top:8px">Убрано из черновика</div>
+<div class="pc" style="opacity:.7"><div class="fl" style="justify-content:space-between"><div><b>Созвон с командой</b><div class="m">1 ч</div></div><b style="color:#2F6F5E">Вернуть</b></div></div>
+<div class="pc" style="margin-top:12px"><b>Выйти без плана?</b><div class="m">Задачи останутся во входящих, ничего не потеряется.</div></div>
+<div class="btn">Продолжить</div><div class="btn o">Отменить планирование</div></div></div><p class="cap">Возврат и отмена<span>Любое действие обратимо.</span></p></div>
+</div></section>
+
+<section><p class="k">06г · Стадия 1 — MVP, задачи и итоги</p><h2>Подробности, завершённое и история дней <span class="tag">MVP</span></h2>
+<p class="mu" style="max-width:660px">В итогах без красного и оценок: невыполненное выглядит как «перенесено», а не как провал.</p>
+<div class="row">
+<div><div class="ph"><div class="sb"><span>11:20</span><span>●●●</span></div><div class="pb"><div class="m">← Задачи</div><div class="pt">Статья в блог</div>
+<div class="pc"><div class="fl" style="justify-content:space-between"><span class="m">Приоритет</span><span class="chip on">Средний</span></div><div class="fl" style="justify-content:space-between"><span class="m">Срок</span><b>пятница, 12 декабря</b></div><div class="fl" style="justify-content:space-between;margin-top:4px"><span class="m">Продолжительность</span><b>2 ч</b></div></div>
+<div class="pc"><div class="m">В плане</div><b>Не запланирована</b><div class="m">Два раза переносилась · создана 3 декабря</div></div>
+<div class="btn">Отметить выполненной</div><div class="btn o">Редактировать</div><div class="m" style="text-align:center;margin-top:10px;color:#B5654A;font-weight:800">Удалить</div></div></div><p class="cap">Подробности задачи<span>Удаление — тихая ссылка внизу, глиновым цветом.</span></p></div>
+
+<div><div class="ph" style="background:#6f6a60"><div class="sb" style="color:#fff"><span>11:21</span><span>●●●</span></div><div class="pb" style="margin-top:120px"><div class="pc" style="padding:16px;border-radius:24px"><b style="font-size:14px">Удалить «Статья в блог»?</b><div class="m" style="margin:6px 0 12px">Задача исчезнет из списка и из плана. В течение 10 секунд можно вернуть.</div><div class="btn o" style="margin:0 0 6px">Оставить</div><div class="btn" style="margin:0;background:#B5654A">Удалить</div></div></div></div><p class="cap">Подтверждение удаления<span>Мягкий диалог и возможность отменить.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>18:00</span><span>●●●</span></div><div class="pb"><div class="pt">Выполнено</div><div class="m">Сегодня · 5</div>
+<div class="pc" style="margin-top:6px"><b>✓ Отчёт для клиента</b><div class="m">15:40 · за 1 ч 20 мин</div></div><div class="pc"><b>✓ Созвон с командой</b><div class="m">13:00 · за 1 ч</div></div><div class="pc"><b>✓ Разбор почты</b><div class="m">10:45 · за 25 мин</div></div><div class="m" style="margin-top:6px">Вчера · 4</div><div class="pc" style="opacity:.65"><b>✓ Прогулка</b></div></div><div class="nav"><b>Сегодня</b><span class="on">Задачи</span><b>План</b><b>Итоги</b></div></div><p class="cap">Список выполненных<span>Добавляет чувство завершённости, не превращаясь в счёт.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:30</span><span>●●●</span></div><div class="pb"><div class="pt">Что случилось с планом</div>
+<div class="pc"><b>Сделано · 5</b><div class="bar" style="margin-top:6px"><i style="width:71%"></i></div></div>
+<div class="pc" style="border-left:4px solid #E8A33D"><b>Перенесено · 1</b><div class="m">Статья — не хватило времени после позднего старта</div></div>
+<div class="pc" style="border-left:4px solid #C9C2B3"><b>Пропущено · 1</b><div class="m">Звонок в банк — ты отложил его сам</div></div>
+<div class="pc"><b>Время</b><div class="m">В фокусе 6 ч 20 мин · свободно 1 ч 10 мин</div></div></div></div><p class="cap">Разбор дня<span>Сделано, перенесено, пропущено: нейтрально, с причинами.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:34</span><span>●●●</span></div><div class="pb"><div class="pt">На завтра</div><div class="m">Перенести незавершённое?</div>
+<div class="pc" style="margin-top:8px"><b>☑ Статья в блог</b><div class="m">2 ч · утром</div></div><div class="pc"><b>☐ Звонок в банк</b><div class="m">Вернуть во входящие</div></div>
+<div class="pc"><div class="m">Завтра уже занято 3 ч. Статья поместится с запасом.</div></div><div class="btn">Перенести выбранное</div></div></div><p class="cap">Перенос на завтра<span>Выбор остаётся за пользователем.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:36</span><span>●●●</span></div><div class="pb"><div class="pt">История дней</div>
+<div class="pc"><div class="fl" style="justify-content:space-between"><b>Вт, 9 декабря</b><span class="m">5 из 7</span></div><div class="bar" style="margin-top:6px"><i style="width:71%"></i></div></div>
+<div class="pc"><div class="fl" style="justify-content:space-between"><b>Пн, 8 декабря</b><span class="m">6 из 6</span></div><div class="bar" style="margin-top:6px"><i style="width:100%"></i></div></div>
+<div class="pc"><div class="fl" style="justify-content:space-between"><b>Вс, 7 декабря</b><span class="m">день отдыха</span></div></div>
+<div class="pc"><div class="fl" style="justify-content:space-between"><b>Сб, 6 декабря</b><span class="m">3 из 5</span></div><div class="bar" style="margin-top:6px"><i style="width:60%"></i></div></div></div><div class="nav"><b>Сегодня</b><b>Задачи</b><b>План</b><span class="on">Итоги</span></div></div><p class="cap">История<span>Простая лента дней без серий и сравнений «лучше / хуже».</span></p></div>
+</div></section>
+
+<section><p class="k">07 · Стадия 2 — Управление вниманием</p><h2>Цифровой шум <span class="tag s2">Стадия 2 · будущее</span></h2>
+<p class="mu" style="max-width:660px">Требует отдельного разрешения Android Notification Listener, которое пользователь выдаёт сам и может отозвать. Приложение предлагает, а не решает.</p>
+<div class="row">
+<div><div class="ph"><div class="sb"><span>21:30</span><span>●●●</span></div><div class="pb">
+<div class="pt">Цифровой шум</div>
+<div class="pc"><div style="font-size:34px;font-weight:800;font-variant-numeric:tabular-nums">86</div><div class="m">уведомлений за сегодня</div>
+<div class="hb" style="margin-top:8px"><i style="height:20%"></i><i style="height:35%"></i><i style="height:25%"></i><i style="height:60%"></i><i style="height:100%"></i><i style="height:70%"></i><i style="height:40%"></i><i style="height:30%"></i></div><div class="m">пик — с 15:00 до 17:00</div></div>
+<div class="pc"><div class="m">По приложениям</div><div style="margin:5px 0 2px">Соцсеть · 34</div><div class="bar"><i style="width:80%;background:#E8A33D"></i></div><div style="margin:5px 0 2px">Мессенджер · 27</div><div class="bar"><i style="width:62%;background:#E8A33D"></i></div><div style="margin:5px 0 2px">Магазин · 14</div><div class="bar"><i style="width:34%;background:#E8A33D"></i></div></div></div>
+<div class="nav"><b>Сегодня</b><b>Задачи</b><span class="on">Внимание</span><b>Итоги</b></div></div>
+<p class="cap">Панель шума<span>Спокойный отчёт: сколько, откуда, когда.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:25</span><span>●●●</span></div><div class="pb"><div class="pt">Доступ к уведомлениям</div><div class="pc"><b>Что мы увидим</b><div class="m">Название приложения и время уведомления. Текст сообщений не сохраняется.</div></div><div class="pc"><b>Где хранится</b><div class="m">Только на телефоне. Доступ можно отозвать в настройках Android.</div></div><div class="btn">Открыть настройки Android</div><div class="btn o">Пока не нужно</div></div></div><p class="cap">Разрешение Notification Listener<span>Объяснение до системного запроса.</span></p></div>
+<div><div class="ph"><div class="sb"><span>21:32</span><span>●●●</span></div><div class="pb">
+<div class="pt">Магазин · 14 за день</div>
+<div class="pc"><b>Возможно, стоит пересмотреть</b><div class="m" style="margin-top:4px">11 из 14 уведомлений похожи на рекламные. Это лишь наше предположение — решаешь ты.</div></div>
+<div class="pc"><div class="m">Источник повторяется</div><b>Акции и скидки · 11</b></div>
+<div class="btn">Открыть настройки Android</div><div class="btn o">Оставить как есть</div></div></div>
+<p class="cap">Рекомендация<span>Переход в системные настройки уведомлений приложения.</span></p></div>
+</div></section>
+
+<section><p class="k">07б · Стадия 2 — углубление</p><h2>Время, категории, повторы и история шума <span class="tag s2">Стадия 2 · будущее</span></h2>
+<p class="mu" style="max-width:660px">Категории — эвристика по названию приложения и типу канала Android. Приложение не читает смысл сообщений и не утверждает, что уведомление «ненужное»: только предлагает посмотреть.</p>
+<div class="row">
+<div><div class="ph"><div class="sb"><span>20:10</span><span>●●●</span></div><div class="pb"><div class="ctr" style="padding-top:30px"><svg width="56" height="56" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#E8A33D" stroke-width="10" stroke-dasharray="190 49" stroke-linecap="round" transform="rotate(-50 48 48)"/><circle cx="48" cy="48" r="11" fill="#2F6F5E"/></svg><div class="pt" style="margin-top:12px">Новое: цифровой шум</div></div><div class="m" style="font-size:12px;padding:0 4px">Увидишь, кто чаще всего отвлекает тебя на телефоне, и сможешь сделать день тише.</div><div class="pc" style="margin-top:14px"><b>Всё по желанию</b><div class="m">Включается только по твоей команде и отключается в один тап.</div></div></div><div class="pb" style="position:absolute;bottom:20px;left:0;right:0"><div class="btn">Подробнее</div><div class="btn o">Не сейчас</div></div></div><p class="cap">Знакомство<span>Первый экран, без давления.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:30</span><span>●●●</span></div><div class="pb"><div class="pt">Когда было шумно</div>
+<div class="pc"><div class="m">По часам · сегодня</div><div class="hb" style="height:70px;margin:8px 0 2px"><i style="height:15%"></i><i style="height:30%"></i><i style="height:45%"></i><i style="height:25%"></i><i style="height:20%"></i><i style="height:55%"></i><i style="height:100%"></i><i style="height:85%"></i><i style="height:50%"></i><i style="height:35%"></i><i style="height:60%"></i><i style="height:20%"></i></div><div class="m" style="display:flex;justify-content:space-between"><span>8:00</span><span>14:00</span><span>20:00</span></div></div>
+<div class="pc"><b>Пик: 15:00–17:00</b><div class="m">38 уведомлений. В это время была запланирована «Статья в блог».</div></div>
+<div class="pc"><b>Самая спокойная часть</b><div class="m">9:00–12:00 — всего 6 уведомлений</div></div></div></div><p class="cap">Шум по времени<span>Связь с планом дня, без выводов о вине.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:31</span><span>●●●</span></div><div class="pb"><div class="pt">Категории</div><div class="m">Примерно, по типу приложений</div>
+<div class="pc" style="margin-top:8px"><div class="fl" style="justify-content:space-between"><b>Социальные сети</b><b>34</b></div><div class="bar" style="margin-top:6px"><i style="width:80%;background:#E8A33D"></i></div></div>
+<div class="pc"><div class="fl" style="justify-content:space-between"><b>Общение</b><b>27</b></div><div class="bar" style="margin-top:6px"><i style="width:63%;background:#E8A33D"></i></div></div>
+<div class="pc"><div class="fl" style="justify-content:space-between"><b>Магазины</b><b>14</b></div><div class="bar" style="margin-top:6px"><i style="width:33%;background:#E8A33D"></i></div></div>
+<div class="pc"><div class="fl" style="justify-content:space-between"><b>Системные</b><b>11</b></div><div class="bar" style="margin-top:6px"><i style="width:26%;background:#E8A33D"></i></div></div></div></div><p class="cap">Категории<span>Нейтральное распределение, один акцентный цвет.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:32</span><span>●●●</span></div><div class="pb"><div class="pt">Повторяющиеся</div><div class="m">Похожие друг на друга уведомления</div>
+<div class="pc" style="margin-top:8px"><b>«Скидки дня» · Магазин</b><div class="m">11 раз за день</div></div>
+<div class="pc"><b>«Новые посты» · Соцсеть</b><div class="m">17 раз за день</div></div>
+<div class="pc"><b>«Вас вспоминают» · Соцсеть</b><div class="m">6 раз за день</div></div>
+<div class="m" style="margin-top:6px">Текст уведомлений не хранится: считаем повторы по заголовку канала.</div></div></div><p class="cap">Повторяющиеся источники<span>Показываем канал, не содержание.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:33</span><span>●●●</span></div><div class="pb"><div class="m">← Шум</div><div class="pt">Соцсеть · 34</div>
+<div class="pc"><div class="hb" style="height:40px"><i style="height:30%"></i><i style="height:50%"></i><i style="height:100%"></i><i style="height:90%"></i><i style="height:40%"></i><i style="height:20%"></i></div><div class="m" style="margin-top:4px">Больше всего — после 15:00</div></div>
+<div class="pc"><b>Каналы</b><div class="m">Новые посты · 17<br>Вас вспоминают · 6<br>Сообщения · 11</div></div>
+<div class="pc" style="background:#FBEBCF"><b>Можно отключить каналы</b><div class="m" style="color:#6a4a10">«Новые посты» и «Вас вспоминают» — твоё решение.</div></div>
+<div class="btn">Настройки Android</div></div></div><p class="cap">Экран приложения<span>Разбор по каналам и переход в системные настройки.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>21:35</span><span>●●●</span></div><div class="pb"><div class="pt">История шума</div><div class="m">Последние 7 дней</div>
+<div class="pc" style="margin-top:8px"><div class="hb" style="height:70px"><i style="height:55%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:100%"></i><i style="height:80%"></i><i style="height:30%"></i><i style="height:60%"></i></div><div class="m" style="display:flex;justify-content:space-between;margin-top:3px"><span>пн</span><span>вт</span><span>ср</span><span>чт</span><span>пт</span><span>сб</span><span>вс</span></div></div>
+<div class="pc"><b>В среднем 74 в день</b><div class="m">В выходные тише. Давно не меняли настройки соцсети?</div></div><div class="btn o">Отключить сбор данных</div></div></div><p class="cap">История<span>Неделя в одном графике и главный переключатель приватности.</span></p></div>
+</div></section>
+
+<section><p class="k">08 · Стадия 3 — Интеллектуальный Attention</p><h2>Помощник внутри продукта <span class="tag s3">Стадия 3 · будущее</span></h2>
+<p class="mu" style="max-width:660px">Помощник живёт в контексте дня: ссылается на твои планы, объясняет рекомендации и ничего не меняет без подтверждения.</p>
+<div class="row">
+<div><div class="ph dk"><div class="sb"><span>22:00</span><span>●●●</span></div><div class="pb">
+<div class="pt">Помощник</div>
+<div class="chat u">Почему я постоянно не успеваю закончить запланированное?</div>
+<div class="chat a2">Планы несколько раз менялись из-за отвлечений во второй половине дня. Возможно, стоит оставить этот период менее загруженным.</div>
+<div class="why"><b>Почему я так думаю</b><br>3 из 5 последних дней пик шума совпал с задачами после 15:00.</div>
+<div class="pc" style="margin-top:8px"><b>Предложение</b><div class="m">Перенести лёгкие задачи на 15:00–17:00 и освободить утро для главного.</div></div>
+<div class="btn">Показать новый план</div></div></div>
+<p class="cap">Диалог с объяснением<span>Каждая рекомендация показывает основание. Действие — только после подтверждения.</span></p></div>
+</div></section>
+
+<section><p class="k">08б · Стадия 3 — углубление</p><h2>Помощник как часть дня, а не чат <span class="tag s3">Стадия 3 · будущее</span></h2>
+<p class="mu" style="max-width:660px">Вход не в пустое поле ввода, а в готовые наблюдения о дне. Диалог есть, но он вторичен. Каждое действие только после подтверждения.</p>
+<div class="row">
+<div><div class="ph dk"><div class="sb"><span>21:45</span><span>●●●</span></div><div class="pb"><div class="m">Вторник</div><div class="pt">Добрый вечер. Вот что я заметил</div>
+<div class="pc" style="border-left:4px solid #E8A33D"><b>Разбор дня</b><div class="m">Сегодня день сдвинулся из-за позднего старта, но главное выполнено.</div></div>
+<div class="pc"><b>Повторяющееся</b><div class="m">Вторая половина дня менялась 3 из 5 раз</div></div>
+<div class="pc"><b>Спросить самому</b><div class="m">«Помоги сосредоточиться завтра»</div></div></div><div class="nav"><span class="on">Сегодня</span><b>Задачи</b><b>План</b><b>Итоги</b></div></div><p class="cap">Главная помощника<span>Сначала наблюдения, потом запрос.</span></p></div>
+
+<div><div class="ph dk"><div class="sb"><span>21:47</span><span>●●●</span></div><div class="pb"><div class="m">← Разбор дня</div><div class="pt">Почему день сдвинулся</div>
+<div class="pc"><b>10:00</b> <span class="m">старт вместо 8:00</span><div class="bar" style="margin:6px 0;background:#2B3631"><i style="width:30%;background:#E8A33D"></i></div><div class="m">Три блока сдвинулись, один перенесён</div></div>
+<div class="pc"><b>Внешний шум</b><div class="m">38 уведомлений в окне 15:00–17:00</div></div>
+<div class="why"><b>На чём основано</b><br>Время старта, история пересборок и счётчик уведомлений. Текста сообщений нет.</div></div></div><p class="cap">Анализ дня<span>Видно источники вывода.</span></p></div>
+
+<div><div class="ph dk"><div class="sb"><span>21:50</span><span>●●●</span></div><div class="pb"><div class="pt">Что повторяется</div>
+<div class="pc"><b>После 15:00 план ломается</b><div class="m">В 3 из 5 последних дней</div><div class="hb" style="height:34px;margin-top:6px"><i style="height:30%"></i><i style="height:100%"></i><i style="height:25%"></i><i style="height:90%"></i><i style="height:80%"></i></div></div>
+<div class="pc"><b>Длинные задачи дробятся</b><div class="m">Блоки от 2 ч переносились 4 раза</div></div>
+<div class="m" style="text-align:center;margin-top:6px">Это наблюдения, а не приговор. Ты знаешь себя лучше.</div></div></div><p class="cap">Закономерности<span>Мягкая подача без оценок.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>14:55</span><span>●●●</span></div><div class="pb"><div class="m">Сегодня · подсказка</div><div class="pt">До 15:00 осталось 5 минут</div>
+<div class="pc" style="border-left:4px solid #5B4B8A"><b>Важная задача ещё впереди</b><div class="m">Кажется, обычно после 15:00 дела ломаются. Хочешь, я дам тише для «Статьи» сейчас?</div></div>
+<div class="btn">Да, помоги</div><div class="btn o">Не сейчас</div></div></div><p class="cap">Контекстная подсказка<span>Одна карточка, без push-уведомлений и без навязывания.</span></p></div>
+
+<div><div class="ph dk"><div class="sb"><span>21:52</span><span>●●●</span></div><div class="pb"><div class="pt">Предложение на завтра</div>
+<div class="m">Стало</div>
+<div class="tl"><div class="t">9:00</div><div class="bl" style="color:#1D2420"><b>Статья в блог</b><div class="m" style="color:#3d4a44">2 ч · главное утром</div></div></div>
+<div class="tl"><div class="t">15:00</div><div class="bl p" style="background:#1B2320;color:#EEF2EF"><b>Лёгкие дела</b><div class="m">почта, звонок</div></div></div>
+<div class="why" style="margin-top:6px"><b>Почему</b><br>Утром меньше уведомлений, и длинные задачи там реже сдвигались.</div>
+<div class="btn">Принять</div><div class="btn o">Поправить вручную</div></div></div><p class="cap">Предложение и подтверждение<span>План меняется только после «Принять».</span></p></div>
+
+<div><div class="ph dk"><div class="sb"><span>22:05</span><span>●●●</span></div><div class="pb"><div class="pt">История помощника</div>
+<div class="pc"><b>Сегодня · план на завтра</b><div class="m">Принято тобой · 21:55</div></div>
+<div class="pc"><b>Вчера · тише для задачи</b><div class="m">Отклонено · ты выбрал сам</div></div>
+<div class="pc"><b>Данные помощника</b><div class="m">Отключить · удалить историю · экспорт</div></div></div></div><p class="cap">История<span>Каждое решение прозрачно, данные под контролем.</span></p></div>
+</div></section>
+
+<section><p class="k">09 · Навигация и сценарии</p><h2>Архитектура</h2>
+<div class="g">
+<div class="c"><h3>Нижняя навигация</h3><span class="mu">Сегодня · Задачи · План · Итоги. В стадии 2 «План» уступает место «Вниманию» или добавляется пятым разделом.</span></div>
+<div class="c"><h3>Помощник</h3><span class="mu">Кнопка в шапке «Сегодня» и контекстные карточки. Не отдельная вкладка, чтобы не превращать продукт в чат.</span></div>
+<div class="c"><h3>Быстрые действия</h3><span class="mu">«+» для новой задачи, долгое нажатие на блок — закрепить или перенести.</span></div></div>
+<h3 style="margin-top:26px">Истории</h3>
+<div class="flow"><span>1. Обычный день</span>→<span>Сегодня</span>→<span>Предпросмотр</span>→<span>Принять</span>→<span>Итоги</span></div>
+<div class="flow"><span>2. Проспал</span>→<span>Предложение адаптации</span>→<span>Было / стало</span>→<span>Принять</span></div>
+<div class="flow"><span>3. Шум</span>→<span>Вечерний отчёт</span>→<span>Рекомендация</span>→<span>Системные настройки</span></div>
+<div class="flow"><span>4. Помощник</span>→<span>Закономерность</span>→<span>Объяснение «почему»</span>→<span>Подтверждение</span></div></section>
+
+<section><p class="k">09б · Настройки, приватность и тёмная тема</p><h2>Контроль данных — в одном месте</h2>
+<p class="mu" style="max-width:660px">Разделы стадий 2 и 3 появляются в настройках только в тех версиях, где они есть. В MVP этих пунктов нет.</p>
+<div class="row">
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt">Приватность</div><div class="pc"><b>Где данные</b><div class="m">Только на этом устройстве</div></div><div class="pc"><b>Аккаунт</b><div class="m">Не нужен</div></div><div class="pc"><b>Отправка в сеть</b><span class="tg off"></span><div class="m">Выключено в этой версии</div></div><div class="pc"><b>Что хранится</b><div class="m">Задачи, планы, настройки</div></div></div></div><p class="cap">Приватность<span>Понятные факты, без юридического текста.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt">Источники данных</div><div class="m">Стадия 2–3 · каждый отключается отдельно</div><div class="pc" style="margin-top:8px"><b>Уведомления</b><span class="tg"></span><div class="m">Только имя приложения и время</div></div><div class="pc"><b>Календарь</b><span class="tg off"></span><div class="m">Не подключён</div></div><div class="pc"><b>Устройства и интеграции</b><span class="tg off"></span><div class="m">Включаются по одному, с объяснением</div></div></div></div><p class="cap">Доступ к источникам<span>Каждый источник включается и отключается отдельно.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt">ИИ-функции</div><div class="m">Стадия 3</div><div class="pc" style="margin-top:8px"><b>Помощник</b><span class="tg"></span><div class="m">Можно отключить, тогда остаётся обычный планировщик</div></div><div class="pc"><b>Обработка</b><div class="m">Локально там, где это возможно. Если нужен сервер, спросим отдельно.</div></div><div class="pc"><b>Действия</b><div class="m">Всегда с подтверждением</div></div></div></div><p class="cap">Управление ИИ<span>Помощник включается самим пользователем.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt">Данные</div><div class="pc"><b>Экспорт</b><div class="m">Файл с задачами и историей дней · JSON</div></div><div class="pc"><b>Резервная копия</b><div class="m">Вручную, в твоё хранилище</div></div><div class="pc"><b style="color:#B5654A">Сбросить всё</b><div class="m">Удалит задачи и историю с этого телефона</div></div><div class="btn">Экспортировать</div></div></div><p class="cap">Управление данными<span>Экспорт наверху, сброс — ниже и тише.</span></p></div>
+
+<div><div class="ph" style="background:#6f6a60"><div class="pb" style="margin-top:130px"><div class="pc" style="padding:16px;border-radius:24px"><b style="font-size:14px">Сбросить все данные?</b><div class="m" style="margin:6px 0 12px">Всё будет удалено без возможности восстановить. Сначала можно сделать экспорт.</div><div class="btn o" style="margin:0 0 6px">Сначала экспорт</div><div class="btn" style="margin:0;background:#B5654A">Сбросить</div></div></div></div><p class="cap">Подтверждение сброса<span>Одно предупреждение, спокойный тон.</span></p></div>
+
+<div><div class="ph"><div class="ctr" style="padding-top:90px"><svg width="64" height="64" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#2F6F5E" stroke-width="10" stroke-dasharray="190 49" stroke-linecap="round" transform="rotate(-50 48 48)"/><circle cx="48" cy="48" r="11" fill="#E8A33D"/></svg><div class="pt" style="margin-top:12px">Attention</div><div class="m">Версия 1.0 · MVP</div></div><div class="pb"><div class="pc" style="margin-top:20px"><b>Идея</b><div class="m">Управляй своим вниманием.</div></div><div class="pc"><b>Приватность</b><div class="m">Всё локально</div></div></div></div><p class="cap">О приложении<span>Версия и короткий манифест.</span></p></div>
+
+<div><div class="ph dk"><div class="sb"><span>9:46</span><span>●●●</span></div><div class="pb"><div class="pt">План готов</div><div class="tl"><div class="t">10:00</div><div class="bl" style="color:#1D2420"><b>Статья в блог</b><div class="m" style="color:#3d4a44">2 ч</div></div></div><div class="tl"><div class="t">12:00</div><div class="bl a" style="color:#1D2420"><b>📌 Созвон</b><div class="m" style="color:#5a4210">1 ч</div></div></div><div class="pc" style="margin-top:8px"><b>Почему так</b><div class="m">Самое большое делаем утром.</div></div><div class="btn" style="background:#7FC4AE;color:#121715">Принять план</div></div></div><p class="cap">План — тёмная тема<span>Блоки остаются светлыми для контраста.</span></p></div>
+
+<div><div class="ph dk"><div class="sb"><span>21:30</span><span>●●●</span></div><div class="pb"><div class="pt">Цифровой шум</div><div class="pc"><div style="font-size:34px;font-weight:800">86</div><div class="m">уведомлений за сегодня</div><div class="hb" style="margin-top:8px"><i style="height:20%"></i><i style="height:35%"></i><i style="height:60%"></i><i style="height:100%"></i><i style="height:70%"></i><i style="height:40%"></i></div></div><div class="pc"><div class="m">Соцсеть · 34</div><div class="bar" style="background:#2B3631"><i style="width:80%;background:#E8A33D"></i></div></div></div><div class="nav"><b>Сегодня</b><b>Задачи</b><span class="on">Внимание</span><b>Итоги</b></div></div><p class="cap">Шум — тёмная тема<span>Янтарный акцент без свечения.</span></p></div>
+</div></section>
+
+<section><p class="k">06д · Стадия 1 — MVP, завершение онбординга и пустые состояния <span class="tag">MVP</span></p><h2>Возможности, предпочтения, финал и пустые экраны</h2>
+<div class="row">
+<div><div class="ph"><div class="sb"><span>9:41</span><span>2 из 4</span></div><div class="pb"><div class="pt" style="margin-top:20px">Что умеет Attention</div><div class="pc"><b>Планирует день</b><div class="m">Распределяет задачи по времени с учётом сроков</div></div><div class="pc"><b>Пересобирает, когда жизнь изменилась</b><div class="m">Остаток дня — в один тап</div></div><div class="pc"><b>Объясняет решения</b><div class="m">Ты видишь, почему план такой</div></div></div><div class="pb" style="position:absolute;bottom:20px;left:0;right:0"><div class="btn">Дальше</div></div></div><p class="cap">Возможности<span>Только то, что есть в MVP.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt" style="margin-top:20px">Как тебе удобнее?</div><div class="m">Всё можно изменить позже</div><div class="m" style="margin-top:10px">Когда ты активнее</div><div><span class="chip on">Утром</span><span class="chip">Днём</span><span class="chip">Вечером</span></div><div class="m" style="margin-top:8px">Задачи подолгу или ненадолго?</div><div><span class="chip on">Длинные блоки</span><span class="chip">Короткие</span></div><div class="m" style="margin-top:8px">Запас времени между делами</div><div><span class="chip">Мало</span><span class="chip on">Средне</span><span class="chip">Много</span></div></div><div class="pb" style="position:absolute;bottom:20px;left:0;right:0"><div class="btn">Дальше</div></div></div><p class="cap">Предпочтения<span>Три простых вопроса для первого плана.</span></p></div>
+
+<div><div class="ph"><div class="ctr" style="padding-top:110px"><svg width="72" height="72" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#2F6F5E" stroke-width="10" stroke-dasharray="240 0" stroke-linecap="round"/><circle cx="48" cy="48" r="11" fill="#E8A33D"/></svg><div class="pt" style="margin-top:14px">Готово</div><div class="m" style="padding:0 22px">Кольцо замкнулось. Добавь первую задачу и посмотри, как выглядит день.</div></div><div class="pb" style="position:absolute;bottom:20px;left:0;right:0"><div class="btn">Создать первую задачу</div></div></div><p class="cap">Финал онбординга<span>В знаке кольцо замыкается: настройка завершена.</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt">Доброе утро</div><div class="ctr" style="padding-top:60px"><div style="font-size:34px">○</div><div class="pt">День пока свободен</div><div class="m" style="padding:0 20px">Добавь задачу, или просто отдохни. Такой день тоже хорош.</div></div></div><div class="fab">+</div><div class="nav"><span class="on">Сегодня</span><b>Задачи</b><b>План</b><b>Итоги</b></div></div><p class="cap">Пустой день<span>Без призывов «быть продуктивнее».</span></p></div>
+
+<div><div class="ph"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="pb"><div class="pt">Итоги</div><div class="ctr" style="padding-top:60px"><div class="pt">Пока здесь пусто</div><div class="m" style="padding:0 20px">История появится после первого завершённого дня.</div></div></div><div class="nav"><b>Сегодня</b><b>Задачи</b><b>План</b><span class="on">Итоги</span></div></div><p class="cap">Пустая история<span>Спокойное объяснение вместо пустоты.</span></p></div>
+</div></section>
+
+<section><p class="k">10 · Приватность и эволюция</p><h2>Доверие как фундамент</h2>
+<div class="g">
+<div class="c"><h3>MVP</h3><span class="mu">Данные только на устройстве (Room). Нет аккаунтов, сервера и ИИ.</span></div>
+<div class="c"><h3>Стадия 2</h3><span class="mu">Только с явного разрешения. Обработка локально, видно, что читается, можно отозвать в любой момент.</span></div>
+<div class="c"><h3>Стадия 3</h3><span class="mu">Любой источник отключается отдельно. Без скрытого наблюдения и обещаний «контроля над миром».</span></div></div>
+
+<div class="c" style="margin-top:28px"><h3>Что не вошло в эту версию</h3><span class="mu">В одной странице помещены ключевые экраны. Все экраны из списка нарисованы. Остались только тёмные версии остальных экранов и анимации на прототипе. Напиши, с какого раздела продолжить — расширю страницу.</span></div></section>
+</main></body></html>
