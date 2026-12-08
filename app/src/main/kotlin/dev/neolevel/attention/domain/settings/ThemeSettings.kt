@@ -13,9 +13,21 @@ enum class ThemePreference(val storedValue: Long) {
     }
 }
 
+data class DayWindow(val startMinuteOfDay: Int, val endMinuteOfDay: Int) {
+    init {
+        require(startMinuteOfDay in 0..1439 && endMinuteOfDay in 0..1439 && startMinuteOfDay < endMinuteOfDay)
+    }
+
+    companion object {
+        val DEFAULT = DayWindow(8 * 60, 22 * 60)
+    }
+}
+
 interface SettingsRepository {
     fun observeThemePreference(): Flow<ThemePreference>
     suspend fun setThemePreference(preference: ThemePreference)
+    fun observeDayWindow(): Flow<DayWindow>
+    suspend fun setDayWindow(window: DayWindow)
 }
 
 class SetThemePreference(
@@ -23,5 +35,13 @@ class SetThemePreference(
 ) {
     suspend operator fun invoke(preference: ThemePreference) {
         settingsRepository.setThemePreference(preference)
+    }
+}
+
+class SetDayWindow(
+    private val settingsRepository: SettingsRepository,
+) {
+    suspend operator fun invoke(window: DayWindow) {
+        settingsRepository.setDayWindow(window)
     }
 }

@@ -20,11 +20,45 @@ class ThemeSettingsTest {
         assertEquals(ThemePreference.DARK, repository.flow.value)
     }
 
+    @Test
+    fun `set day window stores selected window`() = runTest {
+        val repository = FakeSettingsRepository()
+        val window = DayWindow(9 * 60, 13 * 60 + 30)
+        SetDayWindow(repository)(window)
+        assertEquals(window, repository.windowFlow.value)
+    }
+
+    @Test
+    fun `day window rejects invalid bounds`() {
+        listOf(
+            -1 to 60,
+            0 to 1440,
+            480 to 480,
+            481 to 480,
+        ).forEach { (start, end) ->
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                DayWindow(start, end)
+            }
+        }
+    }
+
+    @Test
+    fun `day window accepts minute precision within one day`() {
+        val window = DayWindow(0, 1439)
+        assertEquals(0, window.startMinuteOfDay)
+        assertEquals(1439, window.endMinuteOfDay)
+    }
+
     private class FakeSettingsRepository : SettingsRepository {
         val flow = MutableStateFlow(ThemePreference.SYSTEM)
+        val windowFlow = MutableStateFlow(DayWindow.DEFAULT)
         override fun observeThemePreference(): Flow<ThemePreference> = flow
         override suspend fun setThemePreference(preference: ThemePreference) {
             flow.value = preference
+        }
+        override fun observeDayWindow(): Flow<DayWindow> = windowFlow
+        override suspend fun setDayWindow(window: DayWindow) {
+            windowFlow.value = window
         }
     }
 }

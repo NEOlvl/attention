@@ -51,18 +51,20 @@ class AppContainer(
     val observeInbox = ObserveInbox(taskRepository)
     val planRepository: PlanRepository = RoomPlanRepository(database)
     private val planner = DeterministicPlanner()
+    private val settingsRepository = RoomSettingsRepository(database)
 
     val observePlanDay = ObservePlanDay(planRepository)
-    val createPlanDraft = CreatePlanDraft(planRepository, taskRepository, planner, clock, idGenerator, zoneId)
+    val createPlanDraft = CreatePlanDraft(planRepository, taskRepository, planner, clock, idGenerator, zoneId) { settingsRepository.currentDayWindow() }
     val createAdaptationDraft = CreateAdaptationDraft(planRepository, taskRepository, planner, clock, idGenerator)
     val updateDraftEdits = dev.neolevel.attention.domain.plan.UpdateDraftEdits(planRepository, taskRepository, planner, clock)
     val cancelPlanDraft = CancelPlanDraft(planRepository)
     val acceptPlanDraft = AcceptPlanDraft(planRepository, taskRepository, clock, idGenerator)
     val setPlanItemOutcome = dev.neolevel.attention.domain.plan.SetPlanItemOutcome(planRepository, taskRepository, clock)
 
-    private val settingsRepository = RoomSettingsRepository(database.planDao())
     val observeThemePreference = settingsRepository::observeThemePreference
     val setThemePreference = dev.neolevel.attention.domain.settings.SetThemePreference(settingsRepository)
+    val observeDayWindow = settingsRepository::observeDayWindow
+    val setDayWindow = dev.neolevel.attention.domain.settings.SetDayWindow(settingsRepository)
 
     suspend fun getTask(id: java.util.UUID) = taskRepository.getById(id)
 

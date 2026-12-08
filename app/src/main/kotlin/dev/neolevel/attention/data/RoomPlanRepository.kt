@@ -18,6 +18,8 @@ import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+internal const val SETTINGS_VERSION_META_KEY = "settings_version"
+
 class RoomPlanRepository(
     private val database: AttentionDatabase,
 ) : PlanRepository {
@@ -57,7 +59,7 @@ class RoomPlanRepository(
 
     override suspend fun inputVersion(): Long = dao.getMeta(INPUT_VERSION) ?: 0L
 
-    override suspend fun settingsVersion(): Long = dao.getMeta(SETTINGS_VERSION) ?: 0L
+    override suspend fun settingsVersion(): Long = dao.getMeta(SETTINGS_VERSION_META_KEY) ?: 0L
 
     override suspend fun saveDraft(revision: PlanRevision): Boolean = database.withTransaction {
         if (revision.state != RevisionState.PENDING) return@withTransaction false
@@ -93,7 +95,7 @@ class RoomPlanRepository(
         if (stored.inputVersion != expectedInputVersion) return@withTransaction AcceptResult.Stale
         if (stored.settingsVersion != expectedSettingsVersion) return@withTransaction AcceptResult.Stale
         if ((dao.getMeta(INPUT_VERSION) ?: 0L) != stored.inputVersion) return@withTransaction AcceptResult.Stale
-        if ((dao.getMeta(SETTINGS_VERSION) ?: 0L) != stored.settingsVersion) {
+        if ((dao.getMeta(SETTINGS_VERSION_META_KEY) ?: 0L) != stored.settingsVersion) {
             return@withTransaction AcceptResult.Stale
         }
         if (!plan.windowStart.isBefore(plan.windowEnd)) return@withTransaction AcceptResult.InvalidPlan
@@ -220,6 +222,5 @@ class RoomPlanRepository(
 
     private companion object {
         const val INPUT_VERSION = "input_version"
-        const val SETTINGS_VERSION = "settings_version"
     }
 }

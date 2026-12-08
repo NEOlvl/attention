@@ -763,4 +763,63 @@ class MainActivityTest {
         }
     }
 
+    @Test
+    fun dayWindowSettingAppliesOnlyToNewPlanDrafts() {
+        val clock = launchApp()
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val today = container.today
+        val tomorrow = today.plusDays(1)
+        val zone = container.zoneId
+        clock.instant = today.atTime(10, 0).atZone(zone).toInstant()
+        val existingBefore = runBlocking {
+            val existing = container.createTask(TaskInput(title = "Подтверждённый план ${System.currentTimeMillis()}", durationMinutes = 30))
+            val initial = container.createPlanDraft(today, setOf(existing.id), emptyMap())
+            if (container.acceptPlanDraft(initial.id) != AcceptResult.Accepted) {
+                error("initial plan was not accepted")
+            }
+            val plan = container.planRepository.getPlan(today) ?: error("plan missing")
+            plan to container.planRepository.getItems(plan.id)
+        }
+        val settingsVersionBefore = runBlocking { container.planRepository.settingsVersion() }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("open_settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("open_settings").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("window_save").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("window_start_input").performTextReplacement("09:00")
+        composeTestRule.onNodeWithTag("window_end_input").performTextReplacement("08:00")
+        composeTestRule.onNodeWithTag("window_save").performClick()
+        composeTestRule.onNodeWithText("Введи начало раньше конца в формате ЧЧ:ММ").assertExists()
+        if (runBlocking { container.planRepository.settingsVersion() } != settingsVersionBefore) {
+            error("invalid window changed planner settings")
+        }
+        composeTestRule.onNodeWithTag("window_end_input").performTextReplacement("13:30")
+        composeTestRule.onNodeWithTag("window_save").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            runBlocking { container.planRepository.settingsVersion() } == settingsVersionBefore + 1
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Окно сохранено. Новые планы будут использовать его, а подтверждённые останутся без изменений.").fetchSemanticsNodes().isNotEmpty()
+        }
+        val existingAfter = runBlocking {
+            val plan = container.planRepository.getPlan(today) ?: error("plan missing after settings change")
+            plan to container.planRepository.getItems(plan.id)
+        }
+        if (existingAfter != existingBefore) {
+            error("day window setting rewrote the existing plan")
+        }
+        val taskId = runBlocking {
+            container.createTask(TaskInput(title = "Окно ${System.currentTimeMillis()}", durationMinutes = 30)).id
+        }
+        val revision = runBlocking { container.createPlanDraft(tomorrow, setOf(taskId), emptyMap()) }
+        if (revision.windowStart.atZone(zone).toLocalTime() != java.time.LocalTime.of(9, 0) ||
+            revision.windowEnd.atZone(zone).toLocalTime() != java.time.LocalTime.of(13, 30)
+        ) {
+            error("configured window was not applied to new draft")
+        }
+    }
+
 }

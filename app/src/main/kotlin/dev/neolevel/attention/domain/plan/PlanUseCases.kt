@@ -4,6 +4,7 @@ import dev.neolevel.attention.domain.Clock
 import dev.neolevel.attention.domain.IdGenerator
 import dev.neolevel.attention.domain.TaskRepository
 import dev.neolevel.attention.domain.planning.DeterministicPlanner
+import dev.neolevel.attention.domain.settings.DayWindow
 import dev.neolevel.attention.domain.planning.FixedBlock
 import dev.neolevel.attention.domain.planning.PlanningResult
 import dev.neolevel.attention.domain.planning.PlanningSnapshot
@@ -67,6 +68,7 @@ class CreatePlanDraft(
     private val clock: Clock,
     private val idGenerator: IdGenerator,
     private val zoneId: ZoneId,
+    private val dayWindow: suspend () -> DayWindow = { DayWindow.DEFAULT },
 ) {
     suspend operator fun invoke(
         date: LocalDate,
@@ -79,7 +81,12 @@ class CreatePlanDraft(
         if (existingPlan != null && existingPlan.windowEnd.isAfter(now)) {
             throw PlanException(PlanException.Code.PLAN_ALREADY_ACTIVE)
         }
-        val window = PlanningWindow(date, LocalTime.of(8, 0), LocalTime.of(22, 0), zoneId)
+        val inputVersion = planRepository.inputVersion()
+        val settingsVersion = planRepository.settingsVersion()
+        val configured = dayWindow()
+        val start = LocalTime.of(configured.startMinuteOfDay / 60, configured.startMinuteOfDay % 60)
+        val end = LocalTime.of(configured.endMinuteOfDay / 60, configured.endMinuteOfDay % 60)
+        val window = PlanningWindow(date, start, end, zoneId)
         val windowStart = date.atTime(window.start).atZone(zoneId).toInstant()
         val windowEnd = date.atTime(window.end).atZone(zoneId).toInstant()
         if (!windowStart.isBefore(windowEnd)) throw PlanException(PlanException.Code.WINDOW_INVALID)
@@ -106,8 +113,8 @@ class CreatePlanDraft(
             windowEnd = windowEnd,
             trigger = RevisionTrigger.INITIAL,
             basePlanVersion = existingPlan?.version ?: 0L,
-            inputVersion = planRepository.inputVersion(),
-            settingsVersion = planRepository.settingsVersion(),
+            inputVersion = inputVersion,
+            settingsVersion = settingsVersion,
             result = result,
             state = RevisionState.PENDING,
             createdAt = now,
@@ -133,6 +140,8 @@ class CreateAdaptationDraft(
             throw PlanException(PlanException.Code.INVALID_TRANSITION)
         }
         val now = clock.now()
+        val inputVersion = planRepository.inputVersion()
+        val settingsVersion = planRepository.settingsVersion()
         val plan = planRepository.getPlan(date) ?: throw PlanException(PlanException.Code.NO_ACTIVE_PLAN)
         if (!now.isBefore(plan.windowEnd)) throw PlanException(PlanException.Code.WINDOW_EXPIRED)
         val activeItems = planRepository.getItems(plan.id)
@@ -184,8 +193,8 @@ class CreateAdaptationDraft(
             windowEnd = plan.windowEnd,
             trigger = trigger,
             basePlanVersion = plan.version,
-            inputVersion = planRepository.inputVersion(),
-            settingsVersion = planRepository.settingsVersion(),
+            inputVersion = inputVersion,
+            settingsVersion = settingsVersion,
             result = result,
             state = RevisionState.PENDING,
             createdAt = now,

@@ -7,16 +7,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -28,8 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import dev.neolevel.attention.AppContainer
 import dev.neolevel.attention.R
+import dev.neolevel.attention.domain.settings.DayWindow
 import dev.neolevel.attention.domain.settings.ThemePreference
 import dev.neolevel.attention.ui.theme.AppCard
+import dev.neolevel.attention.ui.theme.SecondaryPillButton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,10 +54,14 @@ fun SettingsRoute(
 ) {
     val theme by container.observeThemePreference()
         .collectAsState(initial = ThemePreference.SYSTEM)
+    val dayWindow by container.observeDayWindow()
+        .collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     SettingsScreen(
         theme = theme,
+        dayWindow = dayWindow,
         onSelectTheme = { scope.launch { container.setThemePreference(it) } },
+        onSaveDayWindow = { container.setDayWindow(it) },
         onClose = onClose,
         modifier = modifier,
     )
@@ -54,12 +71,31 @@ fun SettingsRoute(
 @Composable
 fun SettingsScreen(
     theme: ThemePreference,
+    dayWindow: DayWindow?,
     onSelectTheme: (ThemePreference) -> Unit,
+    onSaveDayWindow: suspend (DayWindow) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var startInput by rememberSaveable { mutableStateOf("") }
+    var endInput by rememberSaveable { mutableStateOf("") }
+    var windowError by rememberSaveable { mutableStateOf(false) }
+    var windowInitialized by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val windowSavedMessage = stringResource(R.string.settings_window_saved)
+    val windowSaveErrorMessage = stringResource(R.string.settings_window_save_error)
+    LaunchedEffect(dayWindow) {
+        val loaded = dayWindow
+        if (!windowInitialized && loaded != null) {
+            startInput = minuteText(loaded.startMinuteOfDay)
+            endInput = minuteText(loaded.endMinuteOfDay)
+            windowInitialized = true
+        }
+    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title), modifier = Modifier.semantics { heading() }) },
@@ -68,7 +104,11 @@ fun SettingsScreen(
         },
     ) { innerPadding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(innerPadding).padding(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(innerPadding)
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.settings_theme_title), style = MaterialTheme.typography.titleMedium)
@@ -95,8 +135,69 @@ fun SettingsScreen(
                     }
                 }
             }
+            Text(stringResource(R.string.settings_window_title), style = MaterialTheme.typography.titleMedium)
+            AppCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = startInput,
+                        onValueChange = { startInput = it; windowError = false },
+                        label = { Text(stringResource(R.string.settings_window_start)) },
+                        singleLine = true,
+                        isError = windowError,
+                        modifier = Modifier.fillMaxWidth().testTag("window_start_input"),
+                    )
+                    OutlinedTextField(
+                        value = endInput,
+                        onValueChange = { endInput = it; windowError = false },
+                        label = { Text(stringResource(R.string.settings_window_end)) },
+                        singleLine = true,
+                        isError = windowError,
+                        modifier = Modifier.fillMaxWidth().testTag("window_end_input"),
+                    )
+                    if (windowError) {
+                        Text(
+                            stringResource(R.string.settings_window_error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    SecondaryPillButton(
+                        text = stringResource(R.string.settings_window_save),
+                        onClick = {
+                            val parsed = parseWindow(startInput, endInput)
+                            if (parsed == null) {
+                                windowError = true
+                            } else {
+                                scope.launch {
+                                    try {
+                                        onSaveDayWindow(parsed)
+                                        snackbarHostState.showSnackbar(windowSavedMessage)
+                                    } catch (error: Exception) {
+                                        if (error is CancellationException) throw error
+                                        snackbarHostState.showSnackbar(windowSaveErrorMessage)
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("window_save"),
+                    )
+                }
+            }
         }
     }
+}
+
+private fun minuteText(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
+
+private fun parseWindow(startInput: String, endInput: String): DayWindow? {
+    val start = parseMinute(startInput) ?: return null
+    val end = parseMinute(endInput) ?: return null
+    return runCatching { DayWindow(start, end) }.getOrNull()
+}
+
+private fun parseMinute(input: String): Int? {
+    val match = Regex("([01][0-9]|2[0-3]):([0-5][0-9])").matchEntire(input) ?: return null
+    return match.groupValues[1].toInt() * 60 + match.groupValues[2].toInt()
 }
 
 private fun ThemePreference.labelRes(): Int = when (this) {

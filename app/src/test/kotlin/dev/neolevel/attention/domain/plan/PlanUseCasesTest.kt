@@ -118,6 +118,19 @@ class PlanUseCasesTest {
     }
 
     @Test
+    fun `initial draft uses configured day window`() = runTest {
+        val task = addTask("Window", duration = 60)
+        val window = dev.neolevel.attention.domain.settings.DayWindow(9 * 60, 13 * 60 + 30)
+        val revision = CreatePlanDraft(planRepository, taskRepository, planner, clock, ids, zone, { window })(
+            date,
+            setOf(task.id),
+        )
+
+        assertEquals(java.time.LocalTime.of(9, 0), revision.windowStart.atZone(zone).toLocalTime())
+        assertEquals(java.time.LocalTime.of(13, 30), revision.windowEnd.atZone(zone).toLocalTime())
+    }
+
+    @Test
     fun `manual order override is used by planner`() = runTest {
         val high = addTask("High", priority = Priority.HIGH)
         val low = addTask("Low", priority = Priority.LOW)

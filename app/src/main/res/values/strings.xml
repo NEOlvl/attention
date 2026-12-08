@@ -141,4 +141,11 @@
     <string name="settings_theme_system">Как в системе</string>
     <string name="settings_theme_light">Светлая</string>
     <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_window_title">Окно дня для новых планов</string>
+    <string name="settings_window_start">Начало, ЧЧ:ММ</string>
+    <string name="settings_window_end">Конец, ЧЧ:ММ</string>
+    <string name="settings_window_error">Введи начало раньше конца в формате ЧЧ:ММ</string>
+    <string name="settings_window_save">Сохранить окно</string>
+    <string name="settings_window_saved">Окно сохранено. Новые планы будут использовать его, а подтверждённые останутся без изменений.</string>
+    <string name="settings_window_save_error">Не удалось сохранить окно; изменения не записаны.</string>
 </resources>
