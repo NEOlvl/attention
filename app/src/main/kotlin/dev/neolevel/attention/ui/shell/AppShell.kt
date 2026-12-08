@@ -28,6 +28,7 @@ import dev.neolevel.attention.R
 import dev.neolevel.attention.ui.inbox.InboxRoute
 import dev.neolevel.attention.ui.inbox.TaskEditorRoute
 import dev.neolevel.attention.ui.results.ResultsRoute
+import dev.neolevel.attention.ui.settings.SettingsRoute
 import dev.neolevel.attention.ui.today.DashboardRoute
 import dev.neolevel.attention.ui.today.TodayRoute
 import java.util.UUID
@@ -46,6 +47,7 @@ fun AttentionApp(
 ) {
     var tabName by rememberSaveable { mutableStateOf(AppTab.TODAY.name) }
     var editorOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var editorTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     val tab = AppTab.entries.firstOrNull { it.name == tabName } ?: AppTab.TODAY
 
@@ -56,6 +58,11 @@ fun AttentionApp(
             restorationChecked = true
             editorOpen = false
         }
+    }
+
+    if (settingsOpen) {
+        SettingsRoute(container = container, onClose = { settingsOpen = false })
+        return
     }
 
     if (editorOpen) {
@@ -94,6 +101,7 @@ fun AttentionApp(
                 AppTab.TODAY -> DashboardRoute(
                     container = container,
                     onOpenPlan = { tabName = AppTab.PLAN.name },
+                    onOpenSettings = { settingsOpen = true },
                 )
                 AppTab.TASKS -> InboxRoute(
                     container = container,

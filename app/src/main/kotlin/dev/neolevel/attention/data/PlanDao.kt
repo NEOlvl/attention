@@ -41,6 +41,9 @@ interface PlanDao {
     @Query("SELECT value FROM app_meta WHERE key = :key")
     suspend fun getMeta(key: String): Long?
 
+    @Query("SELECT value FROM app_meta WHERE key = :key")
+    fun observeMeta(key: String): Flow<Long?>
+
     @Upsert
     suspend fun upsertPlan(plan: DailyPlanEntity)
 

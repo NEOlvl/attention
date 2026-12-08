@@ -22,6 +22,7 @@ import dev.neolevel.attention.domain.model.TaskInput
 import dev.neolevel.attention.domain.plan.AcceptResult
 import dev.neolevel.attention.domain.plan.PlanItemOutcome
 import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -739,6 +740,26 @@ class MainActivityTest {
         }
         if (itemsAfterAccept.none { it.taskId == freshId && it.outcome == PlanItemOutcome.UNMARKED }) {
             error("accepted adaptation did not add the selected task to the active plan")
+        }
+    }
+
+    @Test
+    fun themeSelectionPersistsWithoutChangingPlannerSettingsVersion() {
+        launchApp()
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val settingsVersionBefore = runBlocking { container.planRepository.settingsVersion() }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag("open_settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("open_settings").performClick()
+        composeTestRule.onNodeWithTag("theme_dark").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            runBlocking { container.observeThemePreference().first() } == dev.neolevel.attention.domain.settings.ThemePreference.DARK
+        }
+        val settingsVersionAfter = runBlocking { container.planRepository.settingsVersion() }
+        if (settingsVersionBefore != settingsVersionAfter) {
+            error("theme selection must not invalidate planner drafts")
         }
     }
 

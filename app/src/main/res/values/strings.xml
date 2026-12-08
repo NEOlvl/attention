@@ -135,4 +135,10 @@
     <string name="results_action_completed">Отметить выполненным: %1$s</string>
     <string name="results_action_skipped">Отметить пропущенным: %1$s</string>
     <string name="results_action_defer">Перенести: %1$s</string>
+    <string name="settings_title">Настройки</string>
+    <string name="settings_back">Назад</string>
+    <string name="settings_theme_title">Тема</string>
+    <string name="settings_theme_system">Как в системе</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_dark">Тёмная</string>
 </resources>

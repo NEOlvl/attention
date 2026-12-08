@@ -7,6 +7,7 @@ import dev.neolevel.attention.data.AttentionDatabase
 import dev.neolevel.attention.data.AttentionDatabaseCallback
 import dev.neolevel.attention.data.MIGRATION_1_2
 import dev.neolevel.attention.data.RoomPlanRepository
+import dev.neolevel.attention.data.RoomSettingsRepository
 import dev.neolevel.attention.data.RoomTaskRepository
 import dev.neolevel.attention.domain.Clock
 import dev.neolevel.attention.domain.CreateTask
@@ -58,6 +59,10 @@ class AppContainer(
     val cancelPlanDraft = CancelPlanDraft(planRepository)
     val acceptPlanDraft = AcceptPlanDraft(planRepository, taskRepository, clock, idGenerator)
     val setPlanItemOutcome = dev.neolevel.attention.domain.plan.SetPlanItemOutcome(planRepository, taskRepository, clock)
+
+    private val settingsRepository = RoomSettingsRepository(database.planDao())
+    val observeThemePreference = settingsRepository::observeThemePreference
+    val setThemePreference = dev.neolevel.attention.domain.settings.SetThemePreference(settingsRepository)
 
     suspend fun getTask(id: java.util.UUID) = taskRepository.getById(id)
 
