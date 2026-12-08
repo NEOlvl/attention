@@ -404,6 +404,82 @@ class MainActivityTest {
     }
 
     @Test
+    fun resultsShowFactsByOutcome() {
+        val clock = launchApp()
+        val application = ApplicationProvider.getApplicationContext<AttentionApplication>()
+        val container = application.container
+        val today = container.today
+        val zone = container.zoneId
+        val suffix = System.currentTimeMillis()
+        val completedTitle = "Итог выполнено $suffix"
+        val skippedTitle = "Итог пропущено $suffix"
+        val deferredTitle = "Итог перенесено $suffix"
+        val unmarkedTitle = "Итог не отмечено $suffix"
+        val targetDate = today.plusDays(2)
+        val resultsDate = today.minusDays(1)
+        clock.instant = resultsDate.atTime(8, 0).atZone(zone).toInstant()
+        val ids = runBlocking {
+            val completed = container.createTask(TaskInput(title = completedTitle, durationMinutes = 30))
+            val skipped = container.createTask(TaskInput(title = skippedTitle, durationMinutes = 30))
+            val deferred = container.createTask(TaskInput(title = deferredTitle, durationMinutes = 30))
+            val unmarked = container.createTask(TaskInput(title = unmarkedTitle, durationMinutes = 30))
+            val initial = container.createPlanDraft(
+                resultsDate,
+                setOf(completed.id, skipped.id, deferred.id, unmarked.id),
+                emptyMap(),
+            )
+            if (container.acceptPlanDraft(initial.id) != AcceptResult.Accepted) {
+                error("initial plan was not accepted")
+            }
+            val plan = container.planRepository.getPlan(resultsDate) ?: error("plan missing")
+            container.setPlanItemOutcome(plan.id, completed.id, PlanItemOutcome.COMPLETED, null)
+            container.setPlanItemOutcome(plan.id, skipped.id, PlanItemOutcome.SKIPPED, null)
+            container.setPlanItemOutcome(plan.id, deferred.id, PlanItemOutcome.DEFERRED, targetDate)
+            listOf(completed.id, skipped.id, deferred.id, unmarked.id)
+        }
+        clock.instant = today.atTime(10, 0).atZone(zone).toInstant()
+        val resultsInput = resultsDate.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"))
+
+        composeTestRule.onNodeWithTag("nav_results").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Для этого дня пока нет итога", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("results_date_input").performTextReplacement(resultsInput)
+        composeTestRule.onNodeWithTag("results_date_apply").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("План на $resultsInput", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val resultsList = composeTestRule.onNodeWithTag("results_list")
+        listOf(
+            2 to "results_section_COMPLETED",
+            4 to "results_section_SKIPPED",
+            6 to "results_section_DEFERRED",
+            8 to "results_section_UNMARKED",
+        ).forEach { (index, tag) ->
+            resultsList.performScrollToIndex(index)
+            composeTestRule.onNodeWithTag(tag).assertExists()
+        }
+        val itemChecks = listOf(
+            Triple(3, ids[0], completedTitle),
+            Triple(5, ids[1], skippedTitle),
+            Triple(7, ids[2], deferredTitle),
+            Triple(9, ids[3], unmarkedTitle),
+        )
+        itemChecks.forEach { (index, id, title) ->
+            resultsList.performScrollToIndex(index)
+            composeTestRule.onNodeWithTag("results_item_$id").assertExists()
+            composeTestRule.onNodeWithText(title, substring = true).assertExists()
+        }
+        val targetInput = targetDate.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"))
+        resultsList.performScrollToIndex(7)
+        composeTestRule.onNodeWithText("Перенесено на $targetInput", substring = true).assertExists()
+        if (composeTestRule.onAllNodesWithText("Снять отметку").fetchSemanticsNodes().isNotEmpty()) {
+            error("read-only results must not expose outcome editing")
+        }
+    }
+
+    @Test
     fun scenarioCAdditionalTaskSelectionCancelAndAccept() {
         val clock = launchApp()
         val application = ApplicationProvider.getApplicationContext<AttentionApplication>()

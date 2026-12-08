@@ -27,7 +27,7 @@ import dev.neolevel.attention.AppContainer
 import dev.neolevel.attention.R
 import dev.neolevel.attention.ui.inbox.InboxRoute
 import dev.neolevel.attention.ui.inbox.TaskEditorRoute
-import dev.neolevel.attention.ui.results.ResultsScreen
+import dev.neolevel.attention.ui.results.ResultsRoute
 import dev.neolevel.attention.ui.today.DashboardRoute
 import dev.neolevel.attention.ui.today.TodayRoute
 import java.util.UUID
@@ -107,7 +107,7 @@ fun AttentionApp(
                     },
                 )
                 AppTab.PLAN -> TodayRoute(container = container)
-                AppTab.RESULTS -> ResultsScreen()
+                AppTab.RESULTS -> ResultsRoute(container = container)
             }
         }
     }

@@ -118,5 +118,12 @@
     <string name="dashboard_next_block_value">%1$s–%2$s · %3$s</string>
     <string name="dashboard_unmarked_count">Осталось отметить блоков: %1$d</string>
     <string name="dashboard_all_marked">Все блоки отмечены. День можно спокойно завершать.</string>
-    <string name="results_empty">Итогов пока нет. Здесь можно будет посмотреть результат выбранного дня.</string>
+    <string name="results_empty">Для этого дня пока нет итога. Итог появится после принятия плана.</string>
+    <string name="results_plan_date">План на %1$s</string>
+    <string name="results_no_items">В этом плане нет задач.</string>
+    <string name="results_section_count">%1$s · %2$d</string>
+    <string name="results_unmarked">Не отмечено</string>
+    <string name="results_date_label">Дата итога</string>
+    <string name="results_show_date">Показать</string>
+    <string name="results_date_error">Введи дату в формате ДД.ММ.ГГГГ</string>
 </resources>
